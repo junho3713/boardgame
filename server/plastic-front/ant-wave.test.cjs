@@ -32,7 +32,7 @@ test('the 2:30 tutorial packet fits the solo and cooperative wave budget and sur
   a.ok(savedBomb.openingBombBug);a.equal(restored.roomCampaign.waveSpawnDebt,debt);
   a.equal(restored.roomCampaign.insectNext.bombBug,170);
   const ally=restored.addUnit(0,'rifle',savedBomb.x+15,savedBomb.y,true);
-  const oldHP=ally.hp,expected=(restored.stats(savedBomb).damage*.2+ally.maxHp*.25)*restored.defenseFactor(ally,{type:'bombBug',team:2});
+  const oldHP=ally.hp,expected=(restored.stats(savedBomb).damage*.2+ally.maxHp*.25)*.1*restored.defenseFactor(ally,{type:'bombBug',team:2});
   restored.damage(savedBomb,1e6,restored.commander(0));
   a.ok(Math.abs(oldHP-ally.hp-expected)<1e-6);a.ok(ally.hp>0);
   a.ok(ants.every(({id})=>restored.units.find(u=>u.id===id).hp===0));
@@ -204,7 +204,7 @@ test('an early, middle or late bomb kill clears nearby ordinary ants and credits
 });
 test('wave bombs apply percentage damage to allies and only ordinary ants take the enemy splash bonus',()=>{
  const g=scene(),c=g.commander(0),bomb=g.addUnit(2,'bombBug',1800,6000,true),ally=g.addUnit(0,'rifle',1800,6060),boss=g.addUnit(2,'ant',1800,5940,true);boss.boss=true;ally.hp=ally.maxHp=boss.hp=boss.maxHp=1e6;
- const raw=g.stats(bomb).damage,allyHit=(raw+ally.maxHp*.25)*g.defenseFactor(ally,{type:'bombBug',team:2}),bossHit=raw*g.defenseFactor(boss,{type:'bombBug',team:0});g.damage(bomb,1e6,c);a.ok(Math.abs(1e6-ally.hp-allyHit)<1e-7);a.ok(Math.abs(1e6-boss.hp-bossHit)<1e-7);
+ const raw=g.stats(bomb).damage,allyHit=(raw+ally.maxHp*.25)*.1*g.defenseFactor(ally,{type:'bombBug',team:2}),bossHit=raw*g.defenseFactor(boss,{type:'bombBug',team:0});g.damage(bomb,1e6,c);a.ok(Math.abs(1e6-ally.hp-allyHit)<1e-7);a.ok(Math.abs(1e6-boss.hp-bossHit)<1e-7);
 });
 test('cooperative saves keep ant escorts, cooldown and player-owned chain rewards',()=>{
  const g=scene(300,true),group=g.spawnRoomAntGroup(null,5),copy=unpack(new CoopGame(),JSON.parse(JSON.stringify(pack(g))));copy.visible=copy.lineClear=()=>true;

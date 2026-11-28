@@ -127,6 +127,9 @@ test('docking precedes fusion, same-rank pairs remain same rank, and multi-drone
  assert(g.alive(0).some(u=>u.type==='multiDrone'&&u.star===1));
  const cash=g.cash[0];
  g.damage(three,1e9,{type:'ant',team:2});
+ const returned=g.units.find(u=>u.id===three.recoveredAs);
+ assert.equal(returned.star,2);assert.equal(g.cash[0],cash);
+ g.damage(returned,1e9,{type:'ant',team:2});g.damage(g.units.find(u=>u.id===returned.recoveredAs),1e9,{type:'ant',team:2});
  assert.equal(TYPES.multiDrone.cost,220);assert.equal(g.cash[0],cash+55);
 });
 test('a full multi-drone rank blocks additional docking and an old overflow keeps its health ratio at one star',()=>{

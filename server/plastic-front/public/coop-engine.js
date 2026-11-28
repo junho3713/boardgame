@@ -32,10 +32,10 @@ class CoopGame extends Game{
  addUnit(team,...args){const u=super.addUnit(team,...args);if(this.coop&&team===0)u.coopOwner=this.coopOwner;return u;}
  formationPoint(u,anchor,facing){if(!this.coop||u.team!==0)return super.formationPoint(u,anchor,facing);return this.withOwner(u.coopOwner,()=>this.scoped(()=>super.formationPoint(u,anchor,facing)));}
  commanderMoveSpeed(...args){return this.scoped(()=>super.commanderMoveSpeed(...args));}
- damage(target,amount,source){
+ damage(target,amount,source,attackKind){
   if(this.coop&&target.team===0&&this.time<this.coopInvulnerable[target.coopOwner])return;
   const owner=source?.team===0?source.coopOwner:target.team===0?target.coopOwner:this.coopOwner;
-  return this.coop&&Number.isInteger(owner)?this.withOwner(owner,()=>super.damage(target,amount,source)):super.damage(target,amount,source);
+  return this.coop&&Number.isInteger(owner)?this.withOwner(owner,()=>super.damage(target,amount,source,attackKind)):super.damage(target,amount,source,attackKind);
  }
  applyPoison(target,...args){if(this.coop&&target.team===0&&this.time<this.coopInvulnerable[target.coopOwner])return;return super.applyPoison(target,...args);}
  defenseFactor(target,source){return this.coop&&target.team===0&&Number.isInteger(target.coopOwner)?this.withOwner(target.coopOwner,()=>super.defenseFactor(target,source)):super.defenseFactor(target,source);}

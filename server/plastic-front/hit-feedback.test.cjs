@@ -32,8 +32,8 @@ test('repeated allied commander hits keep heavy body reactions without moving th
  }
 });
 
-test('continuous incoming fire deals full damage while body reactions restart only every half second',()=>{
- for(const team of [0,2]){const g=scene(),target=g.addUnit(team,'rifle',800,1500),source=g.addUnit(team?0:2,'rifle',700,1500);target.hp=target.maxHp=1e6;let expected=target.hp;const x=target.x,y=target.y,hit=()=>{expected-=10*g.defenseFactor(target,source);g.damage(target,10,source);};
+test('continuous fire keeps its mode damage rate while body reactions restart only every half second',()=>{
+ for(const team of [0,2]){const g=scene(),target=g.addUnit(team,'rifle',800,1500),source=g.addUnit(team?0:2,'rifle',700,1500);target.hp=target.maxHp=1e6;let expected=target.hp;const x=target.x,y=target.y,hit=()=>{expected-=10*(team?1:.2)*g.defenseFactor(target,source);g.damage(target,10,source);};
   hit();const first=target.hitReaction;for(let i=1;i<50;i++){g.time=i*.01;hit();a.equal(target.hitReaction,first);}a.equal(pose(target,.3),null);a.ok(Math.abs(target.hp-expected)<1e-6);g.time=.5;hit();a.notEqual(target.hitReaction,first);a.equal(target.hitReaction.at,.5);a.equal(target.x,x);a.equal(target.y,y);
  }
 });
@@ -44,6 +44,5 @@ test('camera impacts share a half-second interval across different heavy-hit tar
  const g=scene(),source=g.addUnit(0,'rocket',700,1500),targets=[800,1000,1200].map(x=>g.addUnit(2,'tank',x,1500));for(const u of targets)u.hp=u.maxHp=1e6;g.damage(targets[0],10,source);const first=g.impactPulse;g.time=.1;g.damage(targets[1],10,source);a.equal(g.impactPulse,first);a.equal(targets[1].hitReaction.at,.1);g.time=.5;g.damage(targets[2],10,source);a.notEqual(g.impactPulse,first);a.equal(g.impactPulse.at,.5);
 });
 test('reaction intervals survive saves and cooperative packets without sharing a unit cooldown',()=>{
- const g=new CoopGame();g.start();g.obstacles=[];const green=g.withOwner(0,()=>g.commander(0)),blue=g.withOwner(1,()=>g.commander(0)),source=g.addUnit(2,'rifle',green.x-100,green.y);for(const u of [green,blue])u.hp=u.maxHp=1e6;g.damage(green,10,source);g.time=.1;g.damage(blue,10,source);a.equal(blue.hitReaction.at,.1);const restored=unpack(new CoopGame(),JSON.parse(JSON.stringify(pack(g)))),u=restored.withOwner(0,()=>restored.commander(0));restored.time=.3;restored.damage(u,10,restored.units.find(v=>v.id===source.id));a.equal(u.hitReaction.at,0);restored.time=.5;restored.damage(u,10,restored.units.find(v=>v.id===source.id));a.equal(u.hitReaction.at,.5);
- restored.time=0;restored.damage(u,10,restored.units.find(v=>v.id===source.id));a.equal(u.hitReaction.at,0);
+ const g=new CoopGame();g.start();g.obstacles=[];const green=g.withOwner(0,()=>g.commander(0)),blue=g.withOwner(1,()=>g.commander(0)),source=g.addUnit(2,'rifle',green.x-100,green.y);for(const u of [green,blue])u.hp=u.maxHp=1e6;g.damage(green,10,source);g.time=.1;g.damage(blue,10,source);a.equal(blue.hitReaction.at,.1);const restored=unpack(new CoopGame(),JSON.parse(JSON.stringify(pack(g)))),u=restored.withOwner(0,()=>restored.commander(0));restored.time=.25;restored.damage(u,10,restored.units.find(v=>v.id===source.id));a.equal(u.hitReaction.at,0);restored.time=.5;restored.damage(u,10,restored.units.find(v=>v.id===source.id));a.equal(u.hitReaction.at,.5);
 });

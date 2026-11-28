@@ -15,8 +15,8 @@ test('only nearby bait ahead on the natural route diverts an approaching enemy',
  for(const [x,y]of [[1700,6200],[1900,6000],[1590,6000]]){Object.assign(bait,{x,y});assert.equal(g.supportDecoyTarget(enemy),null);assert.notEqual(g.pursuitTarget(enemy),bait);assert.equal(g.canTarget(enemy,bait),false);}
  Object.assign(bait,{x:1700,y:6000});assert.equal(g.supportDecoyTarget(enemy),bait);g.lineClear=()=>false;assert.equal(g.supportDecoyTarget(enemy),null);
 });
-test('a soldier in front and an ally already in firing range take priority over bait',()=>{
- for(const type of ['ant','rifle','tank','crimsonAce']){const {g,enemy,bait}=scene(type);const ally=g.addUnit(0,'rifle',1750,6000);assert.equal(g.supportDecoyTarget(enemy),null,type);assert.equal(g.canTarget(enemy,bait),false,type);assert.equal(g.pursuitTarget(enemy),ally,type);}
+test('front soldiers draw melee while ranged enemies prioritize approaching the captain',()=>{
+ for(const type of ['ant','rifle','tank','crimsonAce']){const {g,enemy,bait}=scene(type);const ally=g.addUnit(0,'rifle',1750,6000);assert.equal(g.supportDecoyTarget(enemy),null,type);assert.equal(g.canTarget(enemy,bait),false,type);assert.equal(g.pursuitTarget(enemy),type==='ant'?ally:g.commander(0),type);}
  const {g,enemy,bait}=scene('rifle');g.commander(0).x=1600;assert.equal(g.supportDecoyTarget(enemy),null);assert.notEqual(g.pursuitTarget(enemy),bait);
 });
 test('route changes release lure slots and later approaching enemies can take them',()=>{

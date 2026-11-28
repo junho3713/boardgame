@@ -72,7 +72,7 @@ function install({FrontGame}){
   if(!integrated){
    const angle=this.formationFacing+Math.sin(now*1.25+u.id)*.85;
    const goal={x:leader.x+Math.cos(angle)*88,y:leader.y+Math.sin(angle)*88};
-   if(distance(u,goal)>10)this.move(u,goal.x-u.x,goal.y-u.y,dt,s.speed);
+   if(distance(u,goal)>10)this.move(u,goal.x-u.x,goal.y-u.y,dt,this.usesBasicCombatRules()?this.squadFollowSpeed(u,goal,s.speed):s.speed);
   }
   const angle=this.manualAimAngle(u,aimPoint);
   const direct=angle===null?null:this.commandFirePoint(u,s.range,angle);

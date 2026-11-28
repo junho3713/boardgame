@@ -3,13 +3,13 @@ const {test}=require('node:test'),a=require('node:assert/strict');
 const {FrontGame}=require('./public/engine.js');require('./public/two-star.js');
 const config=require('./public/room-campaign.js').config;
 function scene(map='livingroom-star'){const g=new FrontGame({},undefined,{map});g.start();g.units=[];g.obstacles=[];g.buildings=[];g.defenses=[];g.structures=[];g.mission.stage=3;return g;}
-test('enemy mortars prefer a reachable infantry cluster over a close tank, respecting minimum and maximum range',()=>{
- const g=scene(),m=g.addUnit(2,'mortar',1500,6000),tank=g.addUnit(0,'tank',1500,6200),infantry=['rifle','medic','sniper'].map((t,i)=>g.addUnit(0,t,1470+i*30,6420));m.roomWave=true;
- a.ok(infantry.includes(g.selectEnemyMortarTarget(m)));for(const t of infantry)t.y=6050;a.equal(g.selectEnemyMortarTarget(m),null);for(const t of infantry)t.y=6800;a.equal(g.selectEnemyMortarTarget(m),null);a.ok(tank.hp>0);
+test('enemy mortars prefer a reachable captain over nearby troops, respecting minimum and maximum range',()=>{
+ const g=scene(),m=g.addUnit(2,'mortar',1500,6000),captain=g.addUnit(0,'leader',1500,6430),tank=g.addUnit(0,'tank',1500,6200);m.roomWave=true;
+ a.equal(g.selectEnemyMortarTarget(m),captain);captain.y=6050;a.equal(g.selectEnemyMortarTarget(m),null);captain.y=6800;a.equal(g.selectEnemyMortarTarget(m),null);a.ok(tank.hp>0);
 });
-test('the actual enemy mortar attack lands at the infantry cluster, with the existing two-second warning',()=>{
+test('the actual enemy mortar attack lands at the captain position, with the existing two-second warning',()=>{
  const g=scene(),m=g.addUnit(2,'mortar',1500,6000);m.roomWave=true;m.cooldown=0;g.addUnit(0,'leader',1500,6500);g.addUnit(0,'tank',1500,6200);for(const x of [1470,1500,1530])g.addUnit(0,'rifle',x,6420);
- g.updateRoomWaves=()=>{};g.updateBosses=()=>{};g.updateMission=()=>{};g.update(.05);const shell=g.mortarShells.find(p=>p.source===m);a.ok(shell);a.equal(shell.y,6420);a.ok(Math.abs(shell.landAt-g.time-2)<1e-7);
+ g.updateRoomWaves=()=>{};g.updateBosses=()=>{};g.updateMission=()=>{};g.update(.05);const shell=g.mortarShells.find(p=>p.source===m);a.ok(shell);a.equal(shell.y,6500);a.ok(Math.abs(shell.landAt-g.time-2)<1e-7);
 });
 test('midgame wave pressure applies only to solo two-star troops, while mortar damage and count stay bounded',()=>{
  const g=scene(),u=g.addUnit(2,'ant',1500,6000);u.roomWave=true;g.time=599;const base=g.stats(u).damage;g.time=600;a.ok(Math.abs(g.stats(u).damage-base*1.2)<1e-7);u.roomWave=false;a.equal(g.stats(u).damage,base);u.roomWave=true;g.coop=true;a.equal(g.stats(u).damage,base);g.coop=false;

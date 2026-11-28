@@ -157,7 +157,7 @@ function idleProfileData(saved){const armory=autoSession.readArmory();if(armory&
 function renderCaptainMode(stack){
  captainStackSelected=stack;
  $('captainModeField').hidden=selectedMode!=='pve';
- $('captainModeHint').hidden=!stack;
+ $('captainModeHint').textContent=stack?'병력 한 줄의 체력은 60%예요. 폭탄개미와 보스는 초과 피해의 70%로 다음 줄까지 공격해요.':'부하는 각자 체력이 있어요. 대장이 치명상을 입으면 살아 있는 부하 한 기가 대신 희생해요.';
  for(const button of captainModeButtons){
   button.setAttribute('aria-pressed',String(stack===(button.dataset.healthMode==='stack')));
  }
@@ -465,7 +465,7 @@ function updateUI(){syncBattleMusic();if(game.phase!=='ready')unitModels.prefetc
  const summonLabel={single:'1기',three:'최대 3기',all:'최대 수량'}[summonKeyMode];
  if($('summonCountLabel').textContent!==summonLabel)$('summonCountLabel').textContent=summonLabel;
  $('matchStatus').textContent=desk||duel?'남은 시간':'경과 시간';
- const lives=$('hudLives');lives.hidden=duel||practice;lives.textContent=`기회 ${Math.max(0,3-game.retreated)}회`;
+ const lives=$('hudLives');lives.hidden=duel||practice||game.usesBasicCombatRules()&&!game.coop;lives.textContent=`기회 ${Math.max(0,3-game.retreated)}회`;
  const lessons=[['mage',game.mageQuestView()],['laser',game.laserQuestView()]];
  for(const [key,quest]of lessons){$(key+'Quest').hidden=!quest||quest.announce;if(quest){$(key+'QuestTitle').textContent=quest.title;$(key+'QuestProgress').textContent=quest.progress;$(key+'QuestReward').textContent=quest.reward;}}
  const announced=lessons.filter(([,q])=>q?.announce);$('lessonBanner').hidden=!announced.length;
@@ -628,7 +628,7 @@ $('upgradeCards').addEventListener('click',async e=>{
 });
 $('continueBattle').onclick=()=>{if(!choiceRequestPending&&game.confirmChoice())resumeAfterChoice();else toast('선택과 자원을 확인하고 다시 확정하세요.');};
 
-function showResult({result,reason}){cursorAimEnabled=false;if(!COOP?.active&&selectedMode!=='idle'){runSave.clear(game);refreshManualSave();}clearInput();$('upgradeOverlay').hidden=true;$('resultTitle').textContent=result==='win'?'작전 성공.':result==='lose'?'작전 실패.':'팽팽한 대치.';const elapsed=`${Math.floor(game.time/60)}분 ${Math.floor(game.time%60)}초`;$('resultText').textContent=game.isDesktopDefense()?(result==='win'?`20분 동안 기지를 지켰습니다! 책상 방어 성공 · 남은 기지 체력 ${Math.ceil(game.bases[0].hp)}/${game.bases[0].maxHp}.`:`아군 방어 기지가 파괴되었습니다. 생존 시간 ${elapsed} / 목표 20분.`):game.mode==='crisis'?(result==='win'?`포병 2기를 파괴해 포격이 중단되었습니다. 피격 ${game.crisis.hits}회 · 완전 회피 ${game.crisis.dodges}회 · 작전 시간 ${elapsed}.`:`지휘관이 세 번 후퇴해 연습이 종료되었습니다. 피격 ${game.crisis.hits}회 · 다음에는 포격 원이 고정된 뒤 부대 전체를 이동하세요.`):game.mode==='pve'?(result==='win'?(game.isRoomCampaign()?`최종 보스를 처치했습니다. 거실 작전 성공 · 작전 시간 ${elapsed}.`:`최종 기지를 파괴했습니다. 사냥 구역과 전초기지를 모두 돌파했습니다. 작전 시간 ${elapsed}.`):`지휘관의 후퇴 기회 3회를 모두 사용했습니다. 도달 단계 ${game.mission.stage}/3 · 작전 시간 ${elapsed}.`):reason==='base'?(result==='win'?'상대 본진을 파괴했습니다.':'아군 본진이 파괴되었습니다.'):'3분 대결이 끝나 남은 본진 체력으로 판정했습니다.';$('resultText').textContent+=` 분대원 전사 ${game.losses[0]}기.`;$('runGoldText').textContent=`이번 작전 획득 ◈ ${Math.floor(game.runGold)} · 보유 골드 ${Math.floor(profile.gold)}`;$('resultStats').innerHTML=`<div><b>${game.mode==='crisis'?game.crisis.hits:game.level}</b><span>${game.mode==='crisis'?'포격 피격 횟수':'최종 레벨'}</span></div><div><b>${game.kills}</b><span>처치 수</span></div><div><b>${pad(Math.floor(game.time/60))}:${pad(Math.floor(game.time%60))}</b><span>작전 시간</span></div>`;$('endlessBtn').hidden=!(result==='win'&&game.isRoomAssault()&&game.finalBattle.killed&&!game.roomCampaign.endless&&!COOP?.active&&selectedMode!=='idle');
+function showResult({result,reason}){cursorAimEnabled=false;if(!COOP?.active&&selectedMode!=='idle'){runSave.clear(game);refreshManualSave();}clearInput();$('upgradeOverlay').hidden=true;$('resultTitle').textContent=result==='win'?'작전 성공.':result==='lose'?'작전 실패.':'팽팽한 대치.';const elapsed=`${Math.floor(game.time/60)}분 ${Math.floor(game.time%60)}초`;$('resultText').textContent=game.isDesktopDefense()?(result==='win'?`20분 동안 기지를 지켰습니다! 책상 방어 성공 · 남은 기지 체력 ${Math.ceil(game.bases[0].hp)}/${game.bases[0].maxHp}.`:`아군 방어 기지가 파괴되었습니다. 생존 시간 ${elapsed} / 목표 20분.`):game.mode==='crisis'?(result==='win'?`포병 2기를 파괴해 포격이 중단되었습니다. 피격 ${game.crisis.hits}회 · 완전 회피 ${game.crisis.dodges}회 · 작전 시간 ${elapsed}.`:`지휘관이 세 번 후퇴해 연습이 종료되었습니다. 피격 ${game.crisis.hits}회 · 다음에는 포격 원이 고정된 뒤 부대 전체를 이동하세요.`):game.mode==='pve'?(result==='win'?(game.isRoomCampaign()?`최종 보스를 처치했습니다. 거실 작전 성공 · 작전 시간 ${elapsed}.`:`최종 기지를 파괴했습니다. 사냥 구역과 전초기지를 모두 돌파했습니다. 작전 시간 ${elapsed}.`):`${game.usesBasicCombatRules()&&!game.coop?'분대원이 없는 상태에서 지휘관이 쓰러졌습니다.':'지휘관의 후퇴 기회를 모두 사용했습니다.'} 도달 단계 ${game.mission.stage}/3 · 작전 시간 ${elapsed}.`):reason==='base'?(result==='win'?'상대 본진을 파괴했습니다.':'아군 본진이 파괴되었습니다.'):'3분 대결이 끝나 남은 본진 체력으로 판정했습니다.';$('resultText').textContent+=` 분대원 전사 ${game.losses[0]}기.`;$('runGoldText').textContent=`이번 작전 획득 ◈ ${Math.floor(game.runGold)} · 보유 골드 ${Math.floor(profile.gold)}`;$('resultStats').innerHTML=`<div><b>${game.mode==='crisis'?game.crisis.hits:game.level}</b><span>${game.mode==='crisis'?'포격 피격 횟수':'최종 레벨'}</span></div><div><b>${game.kills}</b><span>처치 수</span></div><div><b>${pad(Math.floor(game.time/60))}:${pad(Math.floor(game.time%60))}</b><span>작전 시간</span></div>`;$('endlessBtn').hidden=!(result==='win'&&game.isRoomAssault()&&game.finalBattle.killed&&!game.roomCampaign.endless&&!COOP?.active&&selectedMode!=='idle');
  $('toMenuBtn').textContent=game.isRoomAssault()?'작전 종료':'작전 선택으로';
  $('resultOverlay').hidden=false;updateUI();}
 $('endlessBtn').onclick=()=>{
@@ -897,7 +897,7 @@ function drawStackSniperWarning(u){
 }
 function drawMortarShell(p){
  if(p.barrageShot&&p.source?.hp>0)return;
- if(game.captainStackHpMode&&p.team!==0&&game.isMortarShell(p)&&(p.source?.type==='mortar'||p.source?.defenseKind==='mortarPit')){
+ if((game.captainStackHpMode||game.usesBasicCombatRules())&&p.team!==0&&game.isMortarShell(p)&&(p.source?.type==='mortar'||p.source?.defenseKind==='mortarPit')){
   const left=Math.max(0,p.landAt-game.time),urgent=left<=.55,color=urgent?'#fff0bb':'#ffc074';
   ctx.save();
   ctx.lineWidth=urgent?4:3;
@@ -937,14 +937,15 @@ function drawUnitRaw(u,mine=true){
  if(game.isSupportEntity?.(u)&&window.FrontSupportToyView){window.FrontSupportToyView.draw(ctx,u,game);return;}
  const t=u.team,alive=u.hp>0,evolved=window.FrontUnitLabels.isEvolved(game,u);if(!alive){if(u.type==='medic'&&t===0&&u.appearance==='rina'&&Number.isFinite(u.diedAt)){ctx.save();ctx.translate(u.x,u.y);unitModels.draw(ctx,u,game.time);ctx.restore();}if(u.guardianRespawn&&Number.isFinite(u.respawnAt)&&game.mission.stage>=3&&game.visible(u))text(ctx,'얼음 마녀 귀환 · '+Math.max(0,Math.ceil(u.respawnAt-game.time))+'초',u.x,u.y+28,11,'#acdfff');if(u.type==='leader'&&t===0){const p=point(u);text(ctx,u.deadUntil>game.time?'제자리 부활 '+Math.ceil(u.deadUntil-game.time)+'초':'부활 기회 소진',u.x,u.y-25,13,'#f5edc6');}return;}
  if(t&&!game.visible(u))return;
- const col=t===2?'#77543a':t?'#bd6e55':'#5f863e',light=t===2?'#a17b4d':t?'#d88c71':'#84a953',dark=t===2?'#493c2b':t?'#82472f':'#36592b';ctx.save();ctx.translate(u.x,u.y);window.FrontHitFeedback.transform(ctx,u,game.time);
- if(u.type==='drone'||u.type==='multiDrone')ctx.globalAlpha*=window.FrontSupportDroneView.cloakOpacity(u,game.time);
-
- if(game.captainStackHpMode&&u.type==='leader'&&t===0){
+ const col=t===2?'#77543a':t?'#bd6e55':'#5f863e',light=t===2?'#a17b4d':t?'#d88c71':'#84a953',dark=t===2?'#493c2b':t?'#82472f':'#36592b';ctx.save();ctx.translate(u.x,u.y);
+ if(game.captainStackHpMode)window.FrontHitFeedback.transform(ctx,u,game.time);
+ if((game.captainStackHpMode||game.usesBasicCombatRules())&&u.type==='leader'&&t===0){
   ctx.save();ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(0,1,types.leader.r,types.leader.r*.72,0,0,Math.PI*2);
-  ctx.fillStyle='#ffe8b21c';ctx.fill();ctx.strokeStyle=game.time<(u.stackGuardUntil||0)?'#a9f6ff':'#ffe5a7bf';ctx.stroke();ctx.restore();
+  ctx.fillStyle='#ffe8b21c';ctx.fill();ctx.strokeStyle=game.time<(u.stackGuardUntil||0)||game.usesBasicCombatRules()&&game.commanderHitProtected(u)?'#a9f6ff':'#ffe5a7bf';ctx.stroke();ctx.restore();
  }
- if(u.type==='leader'&&t===0){circle(ctx,0,0,25,null,'#edf6cb99');ctx.setLineDash([3,7]);circle(ctx,0,0,30,null,'#edf6cb55');ctx.setLineDash([]);drawCommandHeading(ctx,u,mine);if(game.commanderReviveProtected(u)){circle(ctx,0,-26,43,'#83e8ff20','#9eefff');text(ctx,`부활 보호 ${Math.ceil(u.reviveProtectionUntil-game.time)}초`,0,-82,11,'#b8f4ff');}}
+ if(!game.captainStackHpMode)window.FrontHitFeedback.transform(ctx,u,game.time);
+ if(u.type==='drone'||u.type==='multiDrone')ctx.globalAlpha*=window.FrontSupportDroneView.cloakOpacity(u,game.time);
+ if(u.type==='leader'&&t===0){circle(ctx,0,0,25,null,'#edf6cb99');ctx.setLineDash([3,7]);circle(ctx,0,0,30,null,'#edf6cb55');ctx.setLineDash([]);drawCommandHeading(ctx,u,mine);if(game.commanderReviveProtected(u)){circle(ctx,0,-26,43,'#83e8ff20','#9eefff');text(ctx,`${u.sacrificeAt!=null?'희생 보호':'부활 보호'} ${Math.ceil(u.reviveProtectionUntil-game.time)}초`,0,-82,11,'#b8f4ff');}}
  if(evolved){circle(ctx,0,0,types[u.type].r+9,null,'#e9c76b');}
  if(u.boss&&u.type!=='ninjaAssassin'){circle(ctx,0,0,48,null,'#e5a251');ctx.setLineDash([5,5]);circle(ctx,0,0,54,null,'#e5a25188');ctx.setLineDash([]);}
  if(game.isSupplyTroop(u)){if(u.type==='titan')ctx.scale(1.2,1.2);ctx.filter=u.type==='spectre'?'saturate(.35) brightness(1.4)':u.type==='titan'?'sepia(.5) hue-rotate(150deg) saturate(1.6) brightness(1.05)':'grayscale(.8) brightness('+(0.7+(window.FrontHitFeedback.pose(u,game.time)?.flash||0)*.7)+') contrast(1.2)';}
@@ -1033,9 +1034,11 @@ function drawUnitRaw(u,mine=true){
  }else if(u.type!=='ninjaAssassin'&&(u.star>=2||u.boss||u.rareSupplyGuard||shieldHp>0||u.hp<u.maxHp||u.type==='leader'||u.type==='artillery'||u.type==='bayonetCaptain'||u.type==='bombBug')){
   const vehicle=(u.team!==0||u.type!=='guntruck')&&['tank','crimsonAce','guntruck','artillery','lucky','pirateCannon'].includes(u.type),human=roster.includes(u.type)&&!vehicle||u.type==='leader'||types[u.type].stab,w=u.boss?84:vehicle?48:u.type==='bombBug'?36:30;
   const rise=(u.type==='medic'&&u.team===0&&u.appearance==='rina'?78+(u.star>=2?8:0):types[u.type].flying?(u.visualFlightHeight??types[u.type].flightHeight)+42:u.type==='crimsonAce'?140:u.type==='rhinoBeetle'?88:u.type==='stagBeetle'?76:u.type==='pirateCannon'?94:u.type==='kraken'?(u.miniBoss?87:102)*window.FrontRotationView.figureScale:u.type==='bubbleOctopus'?52:u.type==='assassin'?94:u.type==='bombBug'?57:vehicle?79:u.type==='bayonetCaptain'?90:types[u.type].stab?75:human?66:u.type==='bruteBeetle'?58:35)*(u.boss?1.35:1)-(u.star>=2?(vehicle?10:8):0),y=u.y-rise;
-  const left=u.x-w/2,bar=window.FrontBubbleOctopusView.healthBarLayout(u.hp,u.maxHp,shieldHp);
-  const fill=window.FrontBubbleOctopusView.healthPaint(ctx,bar,left,w,u.boss?'#e6af57':t?'#e0a184':'#dceca2');
-  rr(ctx,left-1,y-1,w*bar.track+2,6,2,'#172a20aa');rr(ctx,left,y,w*bar.track,4,2,'#293d2d88');rr(ctx,left,y,w*bar.filled,4,2,fill);
+  if(!game.usesBasicCombatRules()||!game.isSquadTroop(u)||shieldHp>0||u.hp<u.maxHp){
+   const left=u.x-w/2,bar=window.FrontBubbleOctopusView.healthBarLayout(u.hp,u.maxHp,shieldHp);
+   const fill=window.FrontBubbleOctopusView.healthPaint(ctx,bar,left,w,u.boss?'#e6af57':t?'#e0a184':'#dceca2');
+   rr(ctx,left-1,y-1,w*bar.track+2,6,2,'#172a20aa');rr(ctx,left,y,w*bar.track,4,2,'#293d2d88');rr(ctx,left,y,w*bar.filled,4,2,fill);
+  }
   if(u.star>=2){text(ctx,'★'.repeat(u.star),u.x,y-6,12,u.star===3?'#ffd36c':'#ffe4a0');}
  }
 
@@ -1238,6 +1241,19 @@ function drawMini(){
  mc.strokeStyle='#e8ecd199';mc.lineWidth=.8;mc.strokeRect((game.camera.x-W/scale/2)*sx,(game.camera.y-H/scale/2)*sy,W/scale*sx,H/scale*sy);
 }
 function drawCombatEffect(e){
+ if(e.kind==='squadSacrifice'){
+  const age=1-e.t/e.max,flash=Math.max(0,1-age*2),dx=e.x-e.tx,dy=e.y-25-e.ty;
+  ctx.save();
+  if(flash>0){
+   const beam=ctx.createLinearGradient(e.tx,e.ty,e.x,e.y-25);
+   beam.addColorStop(0,'#ffe2a43d');beam.addColorStop(1,'#ccfff7');
+   ctx.globalAlpha=flash;ctx.lineCap='round';ctx.lineWidth=3+4*flash;ctx.strokeStyle=beam;
+   ctx.beginPath();ctx.moveTo(e.tx,e.ty);ctx.quadraticCurveTo(e.tx+dx*.48,e.ty+dy*.48-22,e.x,e.y-25);ctx.stroke();
+  }
+  ctx.globalAlpha=(1-age)**2;ctx.lineWidth=3;ctx.strokeStyle='#baf9e9';
+  const size=e.radius*(.18+.82*age);ctx.beginPath();ctx.ellipse(e.x,e.y,size,size*.65,0,0,Math.PI*2);ctx.stroke();
+  ctx.restore();return;
+ }
  if(window.FrontRotationView.event(ctx,e)||window.FrontAssassinView.event(ctx,e)||window.FrontSupportDroneView.event(ctx,e,unitModels,game.time)||window.FrontSummonHud.impact(ctx,e)||window.FrontSupportToyView?.event(ctx,e,game)||battleFx.drawEvent(ctx,e))return;
  const k=e.t/e.max;ctx.save();ctx.globalAlpha=k;
  if(e.kind==='critical')text(ctx,'치명타!',e.x,e.y-25*(1-k),15,'#ffe28c');

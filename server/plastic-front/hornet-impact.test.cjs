@@ -17,11 +17,11 @@ test('hornet warns for 0.6 seconds then completes its dive and half-HP impact in
  g.time=.95;g.updateVenomDive(boss,pattern);aPhase('low');assert.ok(Math.abs(t.hp-hp*.5)<1e-7);
  function aPhase(phase){assert.equal(boss.bossAction.phase,phase);}
 });
-test('boss dive removes half maximum HP at every star and armor level, once per impact',()=>{
+test('normal-mode troops lose five percent maximum HP at every star and armor level, once per dive',()=>{
  for(const type of ['rifle','medic','tank','lucky'])for(const star of [1,2,3]){
   const g=new FrontGame({},new FrontProfile(),{map:'livingroom-star3'});g.start();g.abilities.defense=5;
   const t=g.addUnit(0,type,800,900);t.star=star;t.hp=t.maxHp=g.stats(t).hp;const hp=t.maxHp,boss=dive(g,t);
-  assert.ok(Math.abs(t.hp-hp*.5)<1e-7,`${type} ${star}`);assert.equal(t.poisonUntil,g.time+pattern.poisonDuration);
+  assert.ok(Math.abs(t.hp-hp*.95)<1e-7,`${type} ${star}`);assert.equal(t.poisonUntil,g.time+pattern.poisonDuration);
   const after=t.hp;g.updateVenomDive(boss,pattern);assert.equal(t.hp,after);
  }
 });

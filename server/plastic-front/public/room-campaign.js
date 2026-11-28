@@ -777,17 +777,22 @@ const methods={
    this.effects.push({kind:'bladeSlash',x:u.x,y:u.y,angle:a.angle,range:p.range,t:.3,max:.3,team:u.team});this.notify('fire',u);return true;
   }
   if(this.time<(u.bayonetRecoverUntil||0))return true;
-  const target=(this.supportDecoyTarget?.(u)?[this.supportDecoyTarget(u)]:this.alive(0)).filter(t=>this.canTarget(u,t)&&this.targetDistance(u,t)<=p.range&&this.lineClear(u,t,0,{fireTeam:u.team})).sort((a,b)=>d(u,a)-d(u,b))[0];
+  const target=this.enemyAimCandidates(u,this.supportDecoyTarget?.(u)?[this.supportDecoyTarget(u)]:this.alive(0)).filter(t=>this.canTarget(u,t)&&this.targetDistance(u,t)<=p.range&&this.lineClear(u,t,0,{fireTeam:u.team})).sort((a,b)=>d(u,a)-d(u,b))[0];
   if(!target||u.cooldown>0)return false;u.face=u.aimFace=Math.atan2(target.y-u.y,target.x-u.x);u.cooldown=this.stats(u).rate;u.bossAction={angle:u.face,hitAt:this.time+p.windup};u.bayonetAttack={angle:u.face,target,startedAt:this.time,hitAt:u.bossAction.hitAt};this.effects.push({kind:'bossSlashWarn',source:u,x:u.x,y:u.y,angle:u.face,range:p.range,arc:p.arc,t:p.windup,max:p.windup,team:u.team});return true;
  },
  updateVenomDive(u,p){
   let a=u.bossAction;
-  if(!a){if(this.time<(u.nextBossSkillAt||0))return false;const t=(this.supportDecoyTarget?.(u)?[this.supportDecoyTarget(u)]:this.alive(0)).filter(t=>this.canTarget(u,t)&&d(u,t)<=420).sort((a,b)=>d(u,a)-d(u,b))[0];if(!t)return false;a=u.bossAction={phase:'rise',started:this.time,until:this.time+p.rise,target:t,x:t.x,y:t.y,fromX:u.x,fromY:u.y};u.flightStrikeUntil=this.time+p.rise+p.warning+p.descent;return true;}
+  if(!a){if(this.time<(u.nextBossSkillAt||0))return false;const t=this.enemyAimCandidates(u,this.supportDecoyTarget?.(u)?[this.supportDecoyTarget(u)]:this.alive(0)).filter(t=>this.canTarget(u,t)&&d(u,t)<=420).sort((a,b)=>d(u,a)-d(u,b))[0];if(!t)return false;a=u.bossAction={phase:'rise',started:this.time,until:this.time+p.rise,target:t,x:t.x,y:t.y,fromX:u.x,fromY:u.y};u.flightStrikeUntil=this.time+p.rise+p.warning+p.descent;return true;}
   if(a.phase==='rise'&&this.time>=a.until){a.phase='high';a.started=this.time;a.until=this.time+p.warning;this.effects.push({kind:'bossDiveWarn',source:u,x:a.x,y:a.y,radius:38,t:p.warning,max:p.warning,team:u.team});}
   else if(a.phase==='high'&&this.time>=a.until){a.phase='dive';a.started=this.time;a.until=this.time+p.descent;u.flightStrikeUntil=this.time+p.descent+.2;}
   else if(a.phase==='dive'){
    const q=clamp((this.time-a.started)/p.descent,0,1);u.x=a.fromX+(a.x-a.fromX)*q;u.y=a.fromY+(a.y-a.fromY)*q;
-   if(this.time>=a.until){const t=a.target;if(t?.hp>0&&this.canTarget(u,t)&&d(t,a)<=38+(t.r||12)){const damage=this.stats(u).damage,impact=u.slotDamage!==undefined||p.maxHpDamage===undefined?damage*p.damage:t.maxHp*p.maxHpDamage*this.roomSpawnScaling(u).damage/this.defenseFactor(t,u);this.damage(t,impact,u);if(t.hp>0)this.applyPoison(t,u,damage*p.poisonPerSecond,p);}
+   if(this.time>=a.until){
+    const victims=this.usesBasicCombatRules()?this.alive(0):[a.target];
+    for(const t of victims)if(t?.hp>0&&!this.commanderHitProtected(t)&&this.canTarget(u,t)&&d(t,a)<=38+(this.usesBasicCombatRules()?this.collisionRadius(t):t.r||12)){
+     const damage=this.stats(u).damage,impact=u.slotDamage!==undefined||p.maxHpDamage===undefined?damage*p.damage:t.maxHp*p.maxHpDamage*this.roomSpawnScaling(u).damage/this.defenseFactor(t,u);
+     this.damage(t,impact,u,'pattern');if(t.hp>0)this.applyPoison(t,u,damage*p.poisonPerSecond,p);
+    }
     this.effects.push({kind:'sting',x:u.x,y:u.y,tx:a.x,ty:a.y,flightHeight:24,t:.25,max:.25,team:u.team});a.phase='low';a.started=this.time;a.until=this.time+p.recovery;u.cooldown=p.recovery;
    }
   }else if(a.phase==='low'&&this.time>=a.until){u.bossAction=null;u.visualFlightHeight=48;u.nextBossSkillAt=this.time+p.cooldown;}
@@ -811,10 +816,10 @@ const methods={
    for(const target of a.targets||[a])this.mortarShells.push({kind:'bossShell',damageType:'tank',x:target.x,y:target.y,fromX:u.x,fromY:u.y,radius:p.radius,landAt:this.time+.25,delay:.25,source:u,team:u.team,damage:this.stats(u).damage*p.damage*(u.boss?(p.bossDamageMultiplier??1):1),critical:false});u.recoil=.3;this.notify('fire',u);return;
   }
   if(this.time<(u.nextBossSkillAt||0))return;
-  const triple=this.captainStackHpMode&&u.boss&&u.type==='crimsonAce';
-  const bait=!triple&&this.supportDecoyTarget?.(u);
-  const candidates=(triple?this.stackCaptains():bait?[bait]:this.alive(0)).filter(t=>this.canTarget(u,t)&&d(u,t)<=p.range);if(!candidates.length)return;
-  candidates.sort((a,b)=>Number(['medic','sniper','mortar'].includes(b.type))-Number(['medic','sniper','mortar'].includes(a.type))||d(u,b)-d(u,a));const t=candidates[0],targets=[{x:t.x,y:t.y}],spacing=triple?p.radius+14:p.spacing||p.radius*2+20,count=triple?3:p.shots||1;
+  const basic=this.usesBasicCombatRules(),triple=(this.captainStackHpMode||basic)&&u.boss&&u.type==='crimsonAce';
+  const bait=!triple&&!basic&&this.supportDecoyTarget?.(u);
+  const candidates=(triple||basic?this.stackCaptains():bait?[bait]:this.alive(0)).filter(t=>this.canTarget(u,t)&&d(u,t)<=p.range);if(!candidates.length)return;
+  candidates.sort((a,b)=>basic?d(u,a)-d(u,b):Number(['medic','sniper','mortar'].includes(b.type))-Number(['medic','sniper','mortar'].includes(a.type))||d(u,b)-d(u,a));const t=candidates[0],targets=[{x:t.x,y:t.y}],spacing=triple?p.radius+14:p.spacing||p.radius*2+20,count=triple?3:p.shots||1;
   const add=point=>{if(targets.length<count&&targets.every(v=>d(v,point)>=spacing-1e-6))targets.push({x:point.x,y:point.y});};
   if(!triple)for(const candidate of candidates.slice(1))add(candidate);
   // If rear troops are bunched together, spread the remaining shells across their rear line.
@@ -844,7 +849,7 @@ const methods={
   this.enemyLuckySalvos=this.enemyLuckySalvos.filter(v=>v.source.hp>0&&(v.remaining>0||this.mortarShells.some(p=>p.enemyJackpot===v)));
  },
  castEnemyLucky(u,kind){
-  const target=this.alive(0).filter(t=>this.canTarget(u,t)&&d(u,t)<480).sort((a,b)=>d(u,a)-d(u,b))[0];
+  const target=this.enemyAimCandidates(u,this.alive(0)).filter(t=>this.canTarget(u,t)&&d(u,t)<480).sort((a,b)=>d(u,a)-d(u,b))[0];
   if(kind==='missiles'){this.enemyLuckySalvos??=[];this.enemyLuckySalvos.push({source:u,remaining:7,nextAt:this.time,spent:{}});this.effects.push({kind:'luckyJackpot',x:u.x,y:u.y,t:1,max:1,team:u.team});return;}
   if(kind==='glue'){const t=target||{x:u.x+Math.cos(u.face)*120,y:u.y+Math.sin(u.face)*120};this.luckyGlues.push({x:t.x,y:t.y,fromX:u.x,fromY:u.y,source:u,team:u.team,radius:100,landAt:this.time+.55,expires:this.time+10.55,rulesVersion:78,hitIds:[]});this.effects.push({kind:'luckyGlueThrow',x:u.x,y:u.y,tx:t.x,ty:t.y,t:.55,max:.55,team:u.team});return;}
   if(kind==='mine'){const p={x:u.x+Math.cos(u.moveFace??u.face)*28,y:u.y+Math.sin(u.moveFace??u.face)*28};this.luckyMines.push({...p,ownerId:u.id,source:u,team:u.team,damage:100,armAt:this.time+.35,placedAt:this.time,expires:this.time+60,rulesVersion:85});return;}
@@ -854,7 +859,9 @@ const methods={
  damageEnemyJackpot(target,raw,shell){
   if(target.hp<=0||target.team!==0)return;
   const v=shell.enemyJackpot,spent=v.spent[target.id]||0,budget=Math.max(0,target.maxHp*.5-spent),damage=Math.max(0,Math.min(raw*this.defenseFactor(target),budget));if(!damage)return;
-  const before=target.hp;this.damage(target,damage/this.defenseFactor(target),shell.source);v.spent[target.id]=spent+Math.max(0,before-target.hp);
+  const scale=this.basicTroopDamageScale(target,'pattern'),before=target.hp;
+  this.damage(target,damage/this.defenseFactor(target),shell.source,'pattern');
+  v.spent[target.id]=spent+Math.max(0,before-target.hp)/scale;
  },
  bossHazards(){const result=[];for(const u of this.units){if(u.hp<=0)continue;if(u.bombFuse)result.push({x:u.x,y:u.y,radius:root.FrontBombBugRules.radius,landAt:u.bombFuse.explodeAt});if(!u.boss&&!u.bossBarrage)continue;if(u.bossBarrage){const a=u.bossBarrage;for(const [i,point] of (a.targets||[a]).entries())if(i>=(a.nextShot||0))result.push({x:point.x,y:point.y,radius:config.patterns.rearBarrage.radius,landAt:a.hitAt+.25+i*(a.shotInterval||0)});}const a=u.bossAction;if(u.bossPattern==='venomDive'&&a&&a.phase!=='low')result.push({x:a.x,y:a.y,radius:55,landAt:a.until});if(u.bossPattern==='wideSlash'&&a)result.push({x:u.x+Math.cos(a.angle)*70,y:u.y+Math.sin(a.angle)*70,radius:85,landAt:a.hitAt});}return result;}
 };

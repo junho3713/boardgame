@@ -63,7 +63,7 @@ function fx(g,kind,p,life,extra={}){
 }
 function validVictims(g,u){
  return (g.captainStackHpMode?g.stackCaptains():g.alive(0)).filter(t=>
-  g.canTarget(u,t)&&!g.commanderReviveProtected(t)&&!g.isDroneStealthed?.(t)&&
+  g.canTarget(u,t)&&!g.commanderHitProtected(t)&&!g.isDroneStealthed?.(t)&&
   !(g.coop&&g.time<(g.coopInvulnerable?.[t.coopOwner]||0))&&g.time>=(t.stackGuardUntil||0));
 }
 function strike(g,u,t,power,control){

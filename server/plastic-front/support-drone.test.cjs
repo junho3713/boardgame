@@ -78,7 +78,7 @@ test('the drone enters stealth to sweep clusters near enemies and is exposed aga
  a.deepEqual(g.experienceDrops,[beyond]);a.equal(g.xp,30);
  a.ok(!g.isDroneStealthed(drone));a.ok(g.canTarget(enemy,drone));
  const shield=drone.droneShield?.hp??0;
- g.damage(drone,40,enemy);near(drone.hp,health-40+shield);
+ g.damage(drone,40,enemy);near(drone.hp,health-Math.max(0,40*.2-shield));
  const waiting={...crystals[0]};g.experienceDrops.push(waiting);
  tick(g,drone,.05);a.ok(g.experienceDrops.includes(waiting));
  g.time=drone.nextDroneLootAt;tick(g,drone,.05);a.ok(g.isDroneStealthed(drone));

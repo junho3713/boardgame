@@ -40,7 +40,7 @@ function install({FrontGame:Game,TYPES}){
   u.toyDownUntil=0;u.diedAt=undefined;u.hp=u.maxHp=this.stats(u).hp;
   this.notify('toast',toys[u.type].name+' '+ '★'.repeat(this.supportToyStars(u))+(before<rules.duplicateMax?' · 쿨타임 −'+this.supportToyUpgrades(u)*10+'%':' · 최대 강화 / 완전 수리'));return before<rules.duplicateMax;
  };
- p.damage=function(target,amount,source){
+ p.damage=function(target,amount,source,attackKind){
   if(this.captainStackHpMode&&target?.type==='toyDecoy')return;
   if(target?.type==='toyDecoy'&&target.hp>0&&this.time<target.toyExpires){
    if(amount>0&&this.time>=(target.toyArrivesAt||0)&&source?.team!==0&&(source?.boss||source?.roadCaptain||source?.finalBoss)){
@@ -49,7 +49,7 @@ function install({FrontGame:Game,TYPES}){
     if(target.toyBossHits>=2)this.disableSupportEntity(target);else target.hp=target.maxHp*.5;
    }else target.flash=.13;
    return;
-  }return damage.call(this,target,amount,source);
+  }return damage.call(this,target,amount,source,attackKind);
  };
  p.stats=function(u){const s=stats.call(this,u);if(this.isSupportEntity(u)){
   const level=this.commanderLevel(this.commander(0));s.hp=TYPES[u.type].hp*(1+.12*(level-1));s.damage=0;s.defense=u.type==='toyTurtle'?24:8;

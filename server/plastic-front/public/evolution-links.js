@@ -49,14 +49,14 @@ function install({FrontGame:Game}){
  p.linkMark=function(target,u,key,duration=4){const marks=target.evolutionLinkMarks??={};(marks[owner(u)]??={})[key]=this.time+duration;};
  p.linkMarked=function(target,u,key){return this.time<(target?.evolutionLinkMarks?.[owner(u)]?.[key]||0);};
  p.linkCue=function(u,t,id){const visual=this.linkState(owner(u)).visual??={};if(this.time<(visual[id]||0))return;visual[id]=this.time+.3;this.effects.push({kind:'evolutionLink',link:id,x:u.x,y:u.y,tx:t.x,ty:t.y,t:.65,max:.65,team:0});};
- p.damage=function(target,amount,source){
+ p.damage=function(target,amount,source,attackKind){
   let bonus=0;
   if(source?.type==='lucky'&&this.hasEvolutionLink(source,'hunter')&&this.linkMarked(target,source,'snipe'))bonus=.1;
   const pursuit=source?.type==='rifle'&&this.hasEvolutionLink(source,'pursuit')&&this.linkMarked(target,source,'snipe');
   if(pursuit)bonus=.15;
   amount*=1+bonus;
   if(target?.type==='machinegun'&&this.time<(target.linkBracedUntil||0)&&this.hasEvolutionLink(target,'medicalFire'))amount*=.88;
-  const hp=target.hp,result=damage.call(this,target,amount,source);
+  const hp=target.hp,result=damage.call(this,target,amount,source,attackKind);
   if(target.hp>=hp||source?.team!==0||!this.evolutionEnabled(source))return result;
   if(pursuit)this.linkCue(source,target,'pursuit');
   if(source.type==='sniper'&&['precision','hunter','pursuit','radioPrecision'].some(id=>this.hasEvolutionLink(source,id))){this.linkMark(target,source,'snipe');if(this.time>=(source.nextLinkCue||0)){this.linkCue(source,target,'mark');source.nextLinkCue=this.time+.5;}}

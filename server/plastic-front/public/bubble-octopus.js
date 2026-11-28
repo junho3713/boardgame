@@ -57,7 +57,7 @@ function stationGoal(game,u,leader,range){
 }
 function vulnerable(game,t){
  return t.team===0&&t.hp>0&&!t.hidden&&t.type!=='toyDecoy'&&!game.isFlying(t)&&
-  !game.commanderReviveProtected(t)&&!(game.coop&&game.time<game.coopInvulnerable[t.coopOwner]);
+  !game.commanderHitProtected(t)&&!(game.coop&&game.time<game.coopInvulnerable[t.coopOwner]);
 }
 function impact(game,shot,allies){
  for(const t of allies){

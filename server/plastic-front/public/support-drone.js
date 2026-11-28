@@ -198,7 +198,10 @@ function install({FrontGame}){
     y:leader.y-Math.sin(facing)*rules.flight.rearDistance+Math.cos(facing)*side});
    const areas=droneThreats(this,drone,leader,contacts,range);
    const evading=routeDanger(drone,rear,areas)>0,goal=evading?escapePoint(this,drone,leader,rear,areas):rear;
-   if(distance(drone,goal)>8)this.move(drone,goal.x-drone.x,goal.y-drone.y,dt,speed*(evading?rules.flight.escapeSpeed:1));
+   if(distance(drone,goal)>8){
+    const travel=speed*(evading?rules.flight.escapeSpeed:1);
+    this.move(drone,goal.x-drone.x,goal.y-drone.y,dt,this.usesBasicCombatRules()&&!evading?this.squadFollowSpeed(drone,goal,travel):travel);
+   }
   }
   const scan=drone.droneScan,spot=scan?.targetId!=null?scan:null;
   if(spot&&distance(drone,spot)>8)drone.aimFace=Math.atan2(spot.y-drone.y,spot.x-drone.x);

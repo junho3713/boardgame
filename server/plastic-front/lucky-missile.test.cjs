@@ -30,8 +30,8 @@ test('enemy 777, ordinary missile towers and generic rocket matchups retain thei
  for(const {u,amount}of tower)a.ok(Math.abs(amount-700*(u.type==='tank'?1:.5)*(1-.55*u.fraction))<1e-8);
  a.equal(multiplier('rocket','rifle'),.5);a.equal(LUCKY.missileDamage,700);a.equal(LUCKY.missiles,7);
 });
-test('enemy jackpot still caps all seven missiles together at half the allied target maximum HP',()=>{
+test('enemy jackpot retains its shared cap before the troops’ pattern damage reduction',()=>{
  const g=scene(),t=g.addUnit(0,'tank',1000,1000),source=g.addUnit(2,'lucky',800,1000),hp=t.hp;
  const salvo={spent:{}};for(let i=0;i<7;i++){g.launchMissile(source,t,{damage:700});g.mortarShells.at(-1).enemyJackpot=salvo;}
- g.time=g.mortarShells.at(-1).landAt;g.updateMortars();a.ok(Math.abs(t.hp-hp*.5)<1e-8);
+ g.time=g.mortarShells.at(-1).landAt;g.updateMortars();a.ok(Math.abs(t.hp-hp*.95)<1e-8);
 });

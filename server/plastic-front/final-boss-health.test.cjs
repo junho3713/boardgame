@@ -58,17 +58,17 @@ test('captain stack finale gets 1.5x HP in solo and coop and old saves preserve 
   a.equal(b.hp,105600);a.equal(b.maxHp,211200);sword.ensure(g,b);a.equal(b.hp,105600);
  }
 });
-test('only every third eligible second-phase rush marks two blades for recall in captain stack mode',()=>{
+test('only every third eligible second-phase rush marks two blades for recall in either mode',()=>{
  for(const mode of [false,true]){
   const {g,b}=finaleFixture(mode),blades=b.swords.blades;
   const launch=pattern=>{for(const blade of blades)blade.action=null;a.ok(g.startSwordPattern(pattern));return blades.filter(blade=>blade.action?.recallOnReturn).length;};
   a.equal(launch('horizontal'),0);
   b.hp=b.maxHp*.5;g.checkSwordPhase(b);a.equal(b.swords.phase,2);
-  a.equal(launch('vertical'),mode?2:0);
+  a.equal(launch('vertical'),2);
   a.equal(launch('spin'),0);
   a.equal(launch('horizontal'),0);
   a.equal(launch('vertical'),0);
-  a.equal(launch('horizontal'),mode?2:0);
+  a.equal(launch('horizontal'),2);
  }
 });
 test('recall telegraphs before striking and deals at most one hit to each living captain',()=>{

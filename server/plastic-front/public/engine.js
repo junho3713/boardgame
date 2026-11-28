@@ -25,6 +25,8 @@ const STAR_COMBAT=[
 const CAPTAIN_STACK={troopHealth:.6,medicHealing:.6,droneShield:.7,breakProtection:.15,heavyCarry:.7};
 const CAPTAIN_STACK_SNIPER={track:.3,dodge:1};
 const COMMANDER_REVIVAL={delay:5,protection:3};
+const BASIC_COMBAT={projectile:.2,pattern:.1,hitProtection:.25,sacrificeHealth:.55,sacrificeProtection:1.5,followSpeed:1.45};
+const PATTERN_ENEMIES=new Set(['assassin','ninjaAssassin','kraken','bombBug','bikeRaider','pirateCannon','lucky','artillery']);
 const GUARDIANS={range:460,mageHp:560,mageRate:6,mageDamage:18,windup:2,radius:145,root:2,laserHp:1500,laserDamage:40,laserTick:.2,respawnDelay:60,shieldNotice:.8,shieldRaise:.18,shieldHold:.35,lessonRange:650,lessonBannerTime:5,laserWindup:0,laserRate:0};
 const INSECTS={bomb:{trigger:65,radius:140,windup:.9,maxHpDamage:.25},spray:{windup:.3,flight:.4,radius:34}};
 root.FrontBombBugRules=INSECTS.bomb;
@@ -457,7 +459,7 @@ class FrontGame{
    this.effects.push({kind:'butterflyWind',x:u.x,y:u.y,angle:cast.angle,range:BUTTERFLY.range,arc:BUTTERFLY.arc,t:BUTTERFLY.flight,max:BUTTERFLY.flight,team:u.team});return;
   }
   if(this.time<(u.windUntil||0))return;
-  const candidates=this.butterflyTargets(u).sort((a,b)=>Number(this.time<(a.healingReductionUntil||0))-Number(this.time<(b.healingReductionUntil||0))||dist(u,a)-dist(u,b)),target=candidates[0];
+  const candidates=this.butterflyTargets(u).filter(a=>!this.usesBasicCombatRules()||a.type==='leader').sort((a,b)=>Number(this.time<(a.healingReductionUntil||0))-Number(this.time<(b.healingReductionUntil||0))||dist(u,a)-dist(u,b)),target=candidates[0];
   if(target){u.face=u.aimFace=Math.atan2(target.y-u.y,target.x-u.x);if(u.cooldown<=0){u.cooldown=this.stats(u).rate;u.butterflyCast={angle:u.face,started:this.time,fireAt:this.time+BUTTERFLY.windup};u.flightStrikeUntil=this.time+BUTTERFLY.windup+BUTTERFLY.flight;this.effects.push({kind:'butterflyWarn',x:u.x,y:u.y,angle:u.face,range:BUTTERFLY.range,arc:BUTTERFLY.arc,t:BUTTERFLY.windup,max:BUTTERFLY.windup,team:u.team});}return;}
   const chase=this.pursuitTarget(u);if(chase?.hp>0&&dist(u,chase)>BUTTERFLY.range*.8)this.navigate(u,chase.x,chase.y,dt,this.stats(u).speed);
  }
@@ -465,7 +467,7 @@ class FrontGame{
   const active=[];for(const gust of this.butterflyGusts||[]){
    const progress=clamp((this.time-gust.started)/BUTTERFLY.flight,0,1),reach=BUTTERFLY.range*progress;
    for(const u of this.butterflyTargets(gust)){if(gust.hitIds.includes(u.id))continue;const dx=u.x-gust.x,dy=u.y-gust.y,along=dx*Math.cos(gust.angle)+dy*Math.sin(gust.angle),side=Math.abs(-dx*Math.sin(gust.angle)+dy*Math.cos(gust.angle));
-    if(this.commanderReviveProtected(u)||along<0||along>reach+(TYPES[u.type]?.r||12)||side>Math.tan(BUTTERFLY.arc/2)*along+12)continue;
+    if(this.commanderHitProtected(u)||along<0||along>reach+(TYPES[u.type]?.r||12)||side>Math.tan(BUTTERFLY.arc/2)*along+12)continue;
     u.healingReductionUntil=Math.max(u.healingReductionUntil||0,this.time+BUTTERFLY.duration);gust.hitIds.push(u.id);this.effects.push({kind:'healingWeaken',x:u.x,y:u.y,t:.9,max:.9,team:0});
    }if(this.time+1e-8<gust.ends)active.push(gust);
   }this.butterflyGusts=active;
@@ -473,15 +475,15 @@ class FrontGame{
  updateBlizzard(u,dt=0){
   if(this.mission.stage<(u.activeStage||2))return;
   const s=this.stats(u),valid=a=>this.canTarget(u,a)&&dist(a,u)<=s.range&&this.lineClear(u,a,0,{fireTeam:u.team});
-  if(u.mobileMage&&!u.blizzardCast){const target=this.alive(0).filter(a=>this.canTarget(u,a)).sort((a,b)=>dist(u,a)-dist(u,b))[0];if(target&&(dist(u,target)>s.range*.75||!this.lineClear(u,target,0,{fireTeam:u.team}))){u.face=u.aimFace=Math.atan2(target.y-u.y,target.x-u.x);this.navigate(u,target.x,target.y,dt,s.speed);}}
+  if(u.mobileMage&&!u.blizzardCast){const target=this.enemyAimCandidates(u,this.alive(0)).filter(a=>this.canTarget(u,a)).sort((a,b)=>dist(u,a)-dist(u,b))[0];if(target&&(dist(u,target)>s.range*.75||!this.lineClear(u,target,0,{fireTeam:u.team}))){u.face=u.aimFace=Math.atan2(target.y-u.y,target.x-u.x);this.navigate(u,target.x,target.y,dt,s.speed);}}
   const cast=u.blizzardCast;
   if(cast){if(this.time<cast.hitAt)return;u.blizzardCast=null;
    if(u.hp<=0)return;
-   for(const a of this.alive(0))if(!this.commanderReviveProtected(a)&&valid(a)&&dist(a,cast)<=GUARDIANS.radius){a.rootedUntil=Math.max(a.rootedUntil||0,this.time+GUARDIANS.root);this.damage(a,s.damage,u);}
+   for(const a of this.alive(0))if(!this.commanderHitProtected(a)&&valid(a)&&dist(a,cast)<=GUARDIANS.radius){a.rootedUntil=Math.max(a.rootedUntil||0,this.time+GUARDIANS.root);this.damage(a,s.damage,u,'projectile');}
    this.effects.push({kind:'blizzard',x:cast.x,y:cast.y,radius:GUARDIANS.radius,t:1.1,max:1.1,team:1});return;
   }
   if(u.cooldown>0)return;
-  const candidates=this.alive(0).filter(valid);if(!candidates.length)return;
+  const candidates=this.enemyAimCandidates(u,this.alive(0)).filter(valid);if(!candidates.length)return;
   candidates.sort((a,b)=>candidates.filter(v=>dist(v,b)<=GUARDIANS.radius).length-candidates.filter(v=>dist(v,a)<=GUARDIANS.radius).length||dist(a,u)-dist(b,u));
   const target=candidates[0],hitAt=this.time+GUARDIANS.windup;
   u.face=u.aimFace=Math.atan2(target.y-u.y,target.x-u.x);
@@ -497,7 +499,7 @@ class FrontGame{
    p.laserNextTick=0;
    return;
   }
-  const s=this.defenseStats(p),valid=a=>a&&this.canTarget(p,a)&&dist(p,a)<=s.range&&this.lineClear(p,a,0,{fireTeam:1});
+  const s=this.defenseStats(p),valid=a=>a&&(!this.enemyAimsAtCaptain(p)||a.type==='leader')&&this.canTarget(p,a)&&dist(p,a)<=s.range&&this.lineClear(p,a,0,{fireTeam:1});
   let beam=p.laserAttack;
   if(!valid(beam?.target)){
    const target=this.alive(0).filter(valid).sort((a,b)=>dist(a,p)-dist(b,p))[0];
@@ -815,6 +817,20 @@ class FrontGame{
  nearestStackCaptain(unit){
   return this.stackCaptains().sort((a,b)=>dist(a,unit)-dist(b,unit)||a.id-b.id)[0];
  }
+ usesBasicCombatRules(){return this.mode==='pve'&&!this.captainStackHpMode&&this.profile.mode!=='idle';}
+ isSquadTroop(u){return u.team===0&&u.type!=='leader'&&(TROOP_TYPES.includes(u.type)||this.isSupplyTroop(u));}
+ basicTroopDamageScale(target,kind){
+  if(!this.usesBasicCombatRules()||!this.isSquadTroop(target))return 1;
+  return kind==='pattern'?BASIC_COMBAT.pattern:kind==='projectile'?BASIC_COMBAT.projectile:1;
+ }
+ enemyAttackKind(source){
+  if(!source||source.team!==1&&source.team!==2)return null;
+  if(source.boss||source.miniBoss||source.finalBoss||PATTERN_ENEMIES.has(source.type))return 'pattern';
+  if(source.defenseKind||source.base||source.structure||!MELEE.has(source.type)&&TYPES[source.type]?.damage>0)return 'projectile';
+  return null;
+ }
+ enemyAimsAtCaptain(u){return this.usesBasicCombatRules()&&!!this.enemyAttackKind(u);}
+ enemyAimCandidates(u,others){return this.enemyAimsAtCaptain(u)?this.stackCaptains():others;}
  canTarget(attacker,target){
   if(target.assassinHiddenUntil>this.time)return false;
   if(this.captainStackHpMode&&attacker.team!==0&&target.team===0&&target.type!=='leader')return false;
@@ -847,6 +863,7 @@ class FrontGame{
   return [tier,tier===0?Number(!ranged):0,tier===0?Number(!low):0,tier<2?target.hp:0,-affinity,tier===3?target.hp:0,this.targetDistance(u,target),target.id||0];
  }
  selectEnemyMortarTarget(u,s=this.stats(u)){
+  if(this.enemyAimsAtCaptain(u))return this.stackCaptains().filter(t=>this.canTarget(u,t)&&this.targetDistance(u,t)>=(s.minRange||0)&&this.targetDistance(u,t)<s.range&&this.lineClear(u,t,0,{fireTeam:u.team})).sort((a,b)=>dist(u,a)-dist(u,b))[0]||null;
   const infantry=new Set(['rifle','machinegun','sniper','rocket','mortar','medic']),targets=this.units.filter(t=>this.canTarget(u,t)&&t.team===0&&infantry.has(t.type)&&this.targetDistance(u,t)>=(s.minRange||0)&&this.targetDistance(u,t)<s.range);
   const density=t=>targets.reduce((n,a)=>n+(dist(a,t)<=(s.splash||70)?1:0),0);
   return targets.sort((a,b)=>density(b)-density(a)||Number(b.type==='medic')-Number(a.type==='medic')||this.targetDistance(u,a)-this.targetDistance(u,b))[0]||null;
@@ -1221,19 +1238,26 @@ class FrontGame{
   this.resolvePosition(u);const traveled=Math.hypot(u.x-oldX,u.y-oldY);u.walk+=traveled*.12;if(traveled>.01&&n>3){u.face=Math.atan2(dy,dx);if(u.type==='tank'||u.type==='crimsonAce'||u.type==='guntruck'||u.type==='lucky')u.moveFace=u.face;}
  }
  commanderReviveProtected(u){return u?.team===0&&u.type==='leader'&&u.hp>0&&this.time<(u.reviveProtectionUntil||0);}
+ commanderHitProtected(u){return this.commanderReviveProtected(u)||this.usesBasicCombatRules()&&u?.team===0&&u.type==='leader'&&u.hp>0&&this.time+1e-8<(u.basicHitUntil||0);}
  reviveCommander(u){
   if(u.team===0){const p=u.revivePoint||u;u.x=p.x;u.y=p.y;}
   else{const base=this.bases[u.team];u.x=base.x+(this.random()-.5)*90;u.y=base.y+70;}
   this.resolvePosition(u);u.route=null;u.routeGoal=null;u.regroup=null;u.aiEvade=null;u.hp=u.maxHp=this.stats(u).hp;u.deadUntil=0;u.diedAt=undefined;u.revivePoint=null;
   for(const key of ['poisonUntil','poisonDps','poisonNextAt','rootedUntil','slowUntil','windUntil','luckyRootUntil','luckySlowUntil','healingReductionUntil','hurtUntil'])u[key]=0;
   u.poisonSource=null;u.swordAttack=null;u.swordPose=null;delete u.swordComboHits;u.ultimatePose=null;
-  if(u.team===0)u.reviveProtectionUntil=this.time+COMMANDER_REVIVAL.protection;
+  if(u.team===0){u.reviveProtectionUntil=this.time+COMMANDER_REVIVAL.protection;delete u.sacrificeAt;delete u.basicHitUntil;}
   this.effects.push({kind:'drop',x:u.x,y:u.y,t:1,max:1,team:u.team});
   if(u.team===0)this.notify('toast',`대장 제자리 부활 · ${COMMANDER_REVIVAL.protection}초 보호`);
  }
- damage(target,amount,source){
+ damage(target,amount,source,attackKind){
   if(source?.assassinClone||target.assassinHiddenUntil>this.time)return;
-  if(!this.captainStackHpMode||target.team!==0)return this.applyTargetDamage(target,amount,source);
+  if(!this.captainStackHpMode||target.team!==0){
+   if(this.usesBasicCombatRules()&&target.team===0&&(source?.team===1||source?.team===2)){
+    if(this.commanderHitProtected(target))return;
+    amount*=this.basicTroopDamageScale(target,attackKind??this.enemyAttackKind(source));
+   }
+   return this.applyTargetDamage(target,amount,source);
+  }
   if(target.type!=='leader'||target.hp<=0||this.commanderReviveProtected(target)||this.time<(target.stackGuardUntil||0))return;
   const enemy=source?.team===1||source?.team===2;
   if(enemy)amount*=this.time<240?1.5:this.time<480?2:2.6;
@@ -1244,6 +1268,38 @@ class FrontGame{
    const next=this.captainStack(target)[0];
    if(next)this.applyTargetDamage(next,excess*CAPTAIN_STACK.heavyCarry,source,target,true);
   }
+ }
+ squadTroopLost(target,proxy=false){
+  this.losses[0]++;
+  const survivor=this.recoverTwoStarLoss?.(target),name=TYPES[target.type].name;
+  if(survivor){
+   this.notify('toast',proxy?`${target.star}성 ${name} 대리 희생 · ${survivor.star}성으로 강등!`:`${name} ${target.star}성 전사 · 같은 병과 ${survivor.star}성 1기 복귀`);
+   this.notify('change');return;
+  }
+  const recovered=this.mode==='pve'?Math.floor(TYPES[target.type].cost*.25):0;
+  this.cash[0]+=recovered;this.salvaged+=recovered;
+  const message=proxy?`${name} 대리 희생!`:`${name} 전사 · 자동 복귀 없음`;
+  this.notify('toast',message+(recovered?` · 장비 회수 +${recovered} 자원`:''));
+  if(proxy)this.notify('change');
+ }
+ sacrificeForCaptain(leader){
+  const troops=this.units.filter(u=>u.hp>0&&this.isSquadTroop(u)&&(!this.coop||u.coopOwner===leader.coopOwner));
+  if(!troops.length)return false;
+  const troop=troops[Math.min(troops.length-1,Math.floor(this.random()*troops.length))];
+  troop.hp=0;troop.diedAt=this.time;troop.deadUntil=0;
+  const height=troop.visualFlightHeight??TYPES[troop.type].flightHeight??0;
+  this.effects.push({kind:'burst',x:troop.x,y:troop.y-height,team:0,t:.5,max:.5});
+  leader.hp=leader.maxHp*BASIC_COMBAT.sacrificeHealth;
+  leader.sacrificeAt=this.time;
+  leader.reviveProtectionUntil=this.time+BASIC_COMBAT.sacrificeProtection;
+  const radius=105;
+  for(const u of this.units)if(u.team!==0&&u.hp>0&&dist(u,leader)<radius){
+   const angle=Math.atan2(u.y-leader.y,u.x-leader.x);
+   this.pushWithFoam(u,angle,42*(1-.55*dist(u,leader)/radius),.24,5);
+  }
+  this.effects.push({kind:'squadSacrifice',x:leader.x,y:leader.y,tx:troop.x,ty:troop.y-height,radius,team:0,t:.7,max:.7});
+  this.squadTroopLost(troop,true);
+  return true;
  }
  applyTargetDamage(target,amount,source,stackLeader=null,carry=false){
   if(target===this.bases[0]&&this.hasInvulnerableHQ())return;
@@ -1265,6 +1321,9 @@ class FrontGame{
   if(target.bubbleShield&&incoming>0)incoming=this.absorbBubbleDamage(target,incoming,scan?2:1);
   if(target.droneShield&&incoming>0)incoming=this.absorbDroneShield(target,incoming);
   target.hp=Math.max(0,target.hp-incoming);
+  const basicLeader=this.usesBasicCombatRules()&&target.team===0&&target.type==='leader';
+  if(basicLeader&&amount>0&&(source?.team===1||source?.team===2))target.basicHitUntil=this.time+BASIC_COMBAT.hitProtection;
+  if(basicLeader&&target.hp===0&&this.sacrificeForCaptain(target))return;
   let excess;
   if(stackLeader&&target!==stackLeader&&target.hp===0){
    excess=Math.max(0,incoming-previousHp);
@@ -1328,14 +1387,16 @@ class FrontGame{
    if(target.boss)this.dropDestinyStar?.(target);
    if(target.type==='artillery')this.checkCrisisClear();
    if(target.type==='leader'&&target.team===0){target.revivePoint={x:target.x,y:target.y};this.lastCommanderLoss=null;}
+   if(basicLeader&&!this.coop){this.finish('lose','commander');return;}
    if(target.type==='leader'&&target.team===0&&(this.hasInvulnerableHQ()||this.captainStackHpMode)){this.retreated++;target.deadUntil=this.retreated<3?this.time+COMMANDER_REVIVAL.delay:0;if(this.retreated>=3)this.finish('lose','commander');else this.notify('toast',`대장 쓰러짐 · 남은 기회 ${3-this.retreated}회 / ${COMMANDER_REVIVAL.delay}초 후 제자리 부활`);return;}
    if(target.type==='leader'){const penalty=this.mode==='duel'?70:300;if(target.team===0)this.retreated++;this.bases[target.team].hp=Math.max(0,this.bases[target.team].hp-penalty);target.deadUntil=this.time+COMMANDER_REVIVAL.delay;if(!target.team)this.notify('toast',`대장 쓰러짐 · ${COMMANDER_REVIVAL.delay}초 후 제자리 부활${this.mode==='duel'?' / 본진 −70':` · 남은 기회 ${Math.max(0,3-this.retreated)}회`}`);if(this.bases[target.team].hp<=0)this.finish(target.team===0?'lose':'win','base');}
-   else{target.deadUntil=0;if(target.team<2){this.losses[target.team]++;if(target.team===0){const survivor=this.recoverTwoStarLoss?.(target);if(survivor){this.notify('toast',`${TYPES[target.type].name} ${target.star}성 전사 · 같은 병과 ${survivor.star}성 1기 복귀`);this.notify('change');return excess;}const recovered=this.mode==='pve'?Math.floor(TYPES[target.type].cost*.25):0;this.cash[0]+=recovered;this.salvaged+=recovered;this.notify('toast',`${TYPES[target.type].name} 전사 · 자동 복귀 없음${recovered?` · 장비 회수 +${recovered} 자원`:''}`);}}}
+   else{target.deadUntil=0;if(target.team===0)this.squadTroopLost(target);else if(target.team===1)this.losses[1]++;}
   }
   return excess;
  }
  screeningUnit(attacker,target){
   if(this.captainStackHpMode&&attacker.team!==0)return null;
+  if(this.usesBasicCombatRules()&&attacker.team!==0)return null;
   if(target.team!==0)return null;
   const dx=target.x-attacker.x,dy=target.y-attacker.y,length=Math.hypot(dx,dy);if(length<1)return null;
   let first=null,nearest=Infinity;
@@ -1359,8 +1420,15 @@ class FrontGame{
  }
  pursuitTarget(u){
   if(this.captainStackHpMode&&u.team!==0)return this.nearestStackCaptain(u)||{x:u.x,y:u.y};
-  if(u.rareSupplyGuard){const anchor={x:u.supplyAnchorX??u.homeX,y:u.supplyAnchorY??u.homeY};if(dist(u,anchor)>330)return{x:u.homeX,y:u.homeY};return this.alive(0).filter(a=>dist(a,anchor)<=360&&this.canTarget(u,a)).sort((a,b)=>dist(u,a)-dist(u,b))[0]||{x:u.homeX,y:u.homeY};}
+  if(u.rareSupplyGuard){const anchor={x:u.supplyAnchorX??u.homeX,y:u.supplyAnchorY??u.homeY};if(dist(u,anchor)>330)return{x:u.homeX,y:u.homeY};return this.enemyAimCandidates(u,this.alive(0)).filter(a=>dist(a,anchor)<=360&&this.canTarget(u,a)).sort((a,b)=>dist(u,a)-dist(u,b))[0]||{x:u.homeX,y:u.homeY};}
   if(u.guardArrival){if(dist(u,u.guardArrival)>80)return u.guardArrival;u.guardArrival=null;}
+  if(this.enemyAimsAtCaptain(u)){
+   const captain=this.nearestStackCaptain(u);
+   const reach=TYPES[u.type]?this.stats(u).range:0;
+   if(captain&&dist(u,captain)<=reach&&this.lineClear(u,captain,0,{fireTeam:u.team}))return captain;
+   const bait=this.enemyAttackKind(u)==='projectile'&&u.type!=='sniper'&&this.supportDecoyTarget?.(u);
+   return bait||captain||{x:u.x,y:u.y};
+  }
   const roomGuard=this.isRoomCampaign()&&u.roomGarrison,hqDefense=roomGuard&&u.guardianId?.startsWith('room-garrison-final-')&&this.time<(this.roomHQAlarm?.until||0);
   const radius=roomGuard?ROOM_CAMPAIGN.config.fortifications.engage:u.assault?650:265,protect=u.team!==0?this.buildings.filter(b=>b.hp>0&&this.targetDistance(u,b)<radius):[];
   const troops=hqDefense?this.alive(0).filter(a=>dist(a,this.bases[1])<1250):u.assault?this.alive(0):this.units.filter(a=>dist(u,a)<radius);
@@ -1381,7 +1449,7 @@ class FrontGame{
  impact(p){
   if(p.team!==0){const screen=this.screeningUnit(p.source,p.target);if(screen)p.target=screen;}
   const center={x:p.target.x,y:p.target.y},type=p.source.type;
-  const hit=(u,falloff=1)=>this.damage(u,p.damage*multiplier(type,combatKind(u))*falloff*this.droneSniperCriticalScale(p,u),p.source);
+  const hit=(u,falloff=1)=>this.damage(u,p.damage*multiplier(type,combatKind(u))*falloff*this.droneSniperCriticalScale(p,u),p.source,this.enemyAttackKind(p.source)==='pattern'?'pattern':'projectile');
   hit(p.target);if(p.critical)this.effects.push({kind:'critical',x:center.x,y:center.y-25,t:.7,max:.7,team:p.team});
   if(p.splash){
    for(const u of [...this.units,...this.radioTurretTargets(),...this.structures,...this.defenses,...this.buildings,...this.bases]){
@@ -1647,7 +1715,7 @@ class FrontGame{
     const structuralMortar=p.team===0&&p.source?.type==='mortar'&&(kind==='structure'||kind==='base');
     const affinity=structuralMortar?ALLIED_MORTAR_STRUCTURE_DAMAGE:
      alliedJackpot&&!ARMORED.has(kind)?LUCKY.alliedMissileLight:multiplier(p.damageType||'mortar',kind);
-    let amount=p.damage*linkScale*affinity*(1-(1-edge)*d/p.radius);if(alliedJackpot){const defense=this.defenseFactor(u,p.source),pierced=1/(1+(1/defense-1)*(1-LUCKY.alliedMissileArmorIgnore));amount*=pierced/defense;}if(p.enemyJackpot)this.damageEnemyJackpot(u,amount,p);else this.damage(u,amount,p.source);
+    let amount=p.damage*linkScale*affinity*(1-(1-edge)*d/p.radius);if(alliedJackpot){const defense=this.defenseFactor(u,p.source),pierced=1/(1+(1/defense-1)*(1-LUCKY.alliedMissileArmorIgnore));amount*=pierced/defense;}if(p.enemyJackpot)this.damageEnemyJackpot(u,amount,p);else this.damage(u,amount,p.source,p.kind==='bossShell'||this.enemyAttackKind(p.source)==='pattern'?'pattern':'projectile');
    }
    this.effects.push({kind:'explosion',x:p.x,y:p.y,radius:p.radius,t:.7,max:.7,team:p.team,visualKind:p.kind==='missile'&&p.source?.type==='lucky'?'jackpot':p.evoStyle||p.kind});
    if(p.evoStyle)this.effects.push({kind:'evoBlast',x:p.x,y:p.y,radius:p.radius,style:p.evoStyle,index:p.evoIndex,t:.7,max:.7,team:p.team});
@@ -1662,7 +1730,7 @@ class FrontGame{
    if(p.defenseKind==='laserTower'){this.updateLaser(p,dt);continue;}
    p.cooldown-=dt;if(p.cooldown>0)continue;
    const spec=this.defenseStats(p),missile=p.defenseKind==='missileTower',candidates=[...this.alive(0),...this.radioTurretTargets(),...(missile?this.buildings.filter(b=>b.hp>0&&b.buildUntil<=this.time):[])];
-   const target=candidates.filter(u=>this.canTarget(p,u)&&dist(u,p)<spec.range).sort((a,b)=>dist(a,p)-dist(b,p))[0];if(!target)continue;
+   const target=this.enemyAimCandidates(p,candidates).filter(u=>this.canTarget(p,u)&&dist(u,p)<spec.range).sort((a,b)=>dist(a,p)-dist(b,p))[0];if(!target)continue;
    p.cooldown=spec.rate;p.face=Math.atan2(target.y-p.y,target.x-p.x);
    if(missile)this.launchMissile(p,target,{damage:spec.damage});
    else if(p.defenseKind==='mortarPit')this.launchMortar(p,target,{damage:spec.damage});
@@ -1810,6 +1878,10 @@ class FrontGame{
  }
  squadFollowSpeed(u,goal,speed){
   speed=this.rearSupportFollowSpeed(u,goal,speed);
+  if(this.usesBasicCombatRules()&&this.isSquadTroop(u)){
+   const captain=this.commander(0);
+   if(captain?.hp>0)speed=Math.max(speed,this.commanderMoveSpeed(goal.x-u.x,goal.y-u.y)*BASIC_COMBAT.followSpeed);
+  }
   if(u.team!==0||u.type!=='tank')return speed;
   const c=this.commander(0),error=dist(u,goal);
   if(!c||c.hp<=0||error<=40){u.tankCatchup=false;return speed;}
@@ -1923,7 +1995,7 @@ class FrontGame{
   return {x:best.x,y:best.y,count:bestCount,target:best};
  }
  luckyMissileTarget(u,salvo=null,range=LUCKY.missileRange*this.rankCombat(u).range){
-  const candidates=this.units.filter(t=>(u.team===0?t.team!==0:t.team===0)&&t.hp>0&&this.canTarget(u,t)&&dist(u,t)<=range&&this.visible(t)&&this.lineClear(u,t,0,{fireTeam:u.team}));
+  const candidates=this.enemyAimCandidates(u,this.units).filter(t=>(u.team===0?t.team!==0:t.team===0)&&t.hp>0&&this.canTarget(u,t)&&dist(u,t)<=range&&this.visible(t)&&this.lineClear(u,t,0,{fireTeam:u.team}));
   let best=null,assigned=Infinity,density=-1,nearest=Infinity;
   // Spread each volley across live targets before revisiting one. Bosses use the same rule.
   for(const t of candidates){const used=salvo?.missileAssignments?.[t.id]||0;if(used>assigned)continue;const count=candidates.filter(n=>(n.x-t.x)**2+(n.y-t.y)**2<=90**2).length,distance=dist(u,t);
@@ -2157,7 +2229,7 @@ class FrontGame{
  }
  fireDefense(post,dt){
   if(post.hp<=0)return;post.cooldown-=dt;
-  const target=this.alive(0).filter(u=>this.canTarget(post,u)&&dist(u,post)<340).sort((a,b)=>dist(a,post)-dist(b,post))[0];
+  const target=this.enemyAimCandidates(post,this.alive(0)).filter(u=>this.canTarget(post,u)&&dist(u,post)<340).sort((a,b)=>dist(a,post)-dist(b,post))[0];
   if(target&&post.cooldown<=0){post.cooldown=post.base?1.1:1.45;this.shots.push({x:post.x,y:post.y,target,source:post,damage:(post.base?20:13)*(1+.10*this.pressure().tier)*(this.roomDefenseRules(post)?.damage||1)*this.enemyDamageScale(post),speed:650,kind:'turret',team:1,life:1.5});}
   if(this.isRoomCampaign())return;
   if(this.time>=post.nextGuard){
@@ -2260,8 +2332,8 @@ class FrontGame{
    return;
   }
   if(this.time<(u.bikeRecoverUntil||0))return;
-  const candidates=[...this.alive(0),...this.buildings.filter(b=>b.hp>0),this.bases[0]].filter(t=>this.canTarget(u,t));
-  const target=this.supportDecoyTarget?.(u)||candidates.sort((a,b)=>this.targetDistance(u,a)-this.targetDistance(u,b))[0];
+  const candidates=this.enemyAimCandidates(u,[...this.alive(0),...this.buildings.filter(b=>b.hp>0),this.bases[0]]).filter(t=>this.canTarget(u,t));
+  const target=(!this.enemyAimsAtCaptain(u)&&this.supportDecoyTarget?.(u))||candidates.sort((a,b)=>this.targetDistance(u,a)-this.targetDistance(u,b))[0];
   if(!target)return;
   const goal=this.pursuitPoint(u,target);
   if(u.cooldown<=0){
@@ -2327,6 +2399,7 @@ class FrontGame{
  updateBattleUnits(dt,enemy){
   const combatThreats=this.attackingEnemies(),combatCandidates=this.combatCandidates(),commandPoints=new Map();
   const hostileTargets=[...this.units,...this.radioTurretTargets(),...this.buildings.filter(b=>b.hp>0)];
+  const basic=this.usesBasicCombatRules(),captains=basic?this.stackCaptains():null;
   for(const u of this.units){
    this.coopSelectOwner?.(u.team===0?u.coopOwner:0);
    const player=this.commander(0);
@@ -2360,6 +2433,7 @@ class FrontGame{
    if(u.type==='bikeRaider'){this.updateBike(u,dt,u.bossPattern==='rapidBike'?{...BIKE,...this.bossPatternRules(u)}:BIKE);continue;}
    const channeling=u===player&&this.ultimateStatus().active;if(this.isSwordCommander(u))this.updateSwordAttack(u);
    const hasTurret=u.type==='tank'||u.type==='crimsonAce'||u.type==='guntruck'&&u.team!==0;
+   const captainAim=basic&&!!this.enemyAttackKind(u),attackTargets=captainAim?captains:hostileTargets;
    if(!hasTurret&&!channeling)u.aimFace=null;
    let target=null,nearest=Infinity,tankLocked=false;
    if(u.type==='medic'){
@@ -2379,21 +2453,21 @@ class FrontGame{
      // Indirect fire lands at the selected distance, limited by the mortar's firing envelope.
      const distance=u.type==='mortar'?clamp(aimPoint?dist(u,aimPoint):s.range*.55,s.minRange||0,s.range):s.range;
      target=this.commandFirePoint(u,distance,manualAngle);
-    }else if(u.team===0)target=this.selectCombatTarget(u,combatCandidates,combatThreats,s);else for(const a of hostileTargets){if(!this.canTarget(u,a))continue;const d=this.targetDistance(u,a),score=d/Math.max(.25,multiplier(u.type,combatKind(a)))+(a.radioTurret?18:0);if(d<s.range&&d>=(s.minRange||0)&&score<nearest){target=a;nearest=score;}}
+    }else if(u.team===0)target=this.selectCombatTarget(u,combatCandidates,combatThreats,s);else for(const a of attackTargets){if(!this.canTarget(u,a))continue;const d=this.targetDistance(u,a);if(d>=s.range||d<(s.minRange||0)||captainAim&&!this.lineClear(u,a,0,{fireTeam:u.team}))continue;const score=basic?d:d/Math.max(.25,multiplier(u.type,combatKind(a)))+(a.radioTurret?18:0);if(score<nearest){target=a;nearest=score;}}
     // A tank can finish tracking a target that just crossed the edge of its firing range.
     if(u.team!==0&&u.type==='tank'){
-     const locked=hostileTargets.find(a=>a.id===u.tankAimTargetId);
+     const locked=attackTargets.find(a=>a.id===u.tankAimTargetId);
      if(locked&&this.canTarget(u,locked)){
       const distance=this.targetDistance(u,locked);
       if(distance<=s.range+ENEMY_TANK_AIM_MARGIN&&distance>=(s.minRange||0)){target=locked;tankLocked=true;}
      }
     }
     if(u.team!==0&&u.type==='mortar'&&u.roomWave)target=this.selectEnemyMortarTarget(u,s)||target;
-    const decoy=this.supportDecoyTarget?.(u);if(decoy)target=this.canTarget(u,decoy)&&dist(u,decoy)<=Math.min(65,s.range*.85)?decoy:null;
+    const decoy=(!captainAim||!target&&u.type!=='sniper'&&this.enemyAttackKind(u)==='projectile')&&this.supportDecoyTarget?.(u);if(decoy)target=this.canTarget(u,decoy)&&dist(u,decoy)<=Math.min(65,s.range*.85)?decoy:null;
     if(target&&target.type!=='toyDecoy'&&u.team!==0&&u.type!=='mortar'&&!tankLocked){const screen=this.screeningUnit(u,target);if(screen&&dist(u,screen)<s.range)target=screen;}
-    const b=(u.team===1||u.team!==0&&(this.isDesktopDefense()||TYPES[u.type]?.stab))?this.bases[0]:null;if(!target&&b&&this.canTarget(u,b)&&(TYPES[u.type]?.stab||this.isDesktopDefense()&&MELEE.has(u.type)?this.targetDistance(u,b)<s.range:dist(u,b)>=(s.minRange||0)&&dist(u,b)<s.range+45))target=b;
+    const b=!captainAim&&(u.team===1||u.team!==0&&(this.isDesktopDefense()||TYPES[u.type]?.stab))?this.bases[0]:null;if(!target&&b&&this.canTarget(u,b)&&(TYPES[u.type]?.stab||this.isDesktopDefense()&&MELEE.has(u.type)?this.targetDistance(u,b)<s.range:dist(u,b)>=(s.minRange||0)&&dist(u,b)<s.range+45))target=b;
     if(u.team!==0&&u.type==='tank'){u.tankAimTargetId=target?.id??null;if(!target||u.cooldown>0)u.tankReadyAimAt=null;else u.tankReadyAimAt??=this.time;}
-    const stackSniper=this.captainStackHpMode&&u.team!==0&&u.type==='sniper';
+    const stackSniper=(this.captainStackHpMode||captainAim)&&u.team!==0&&u.type==='sniper';
     if(stackSniper){
      if(target&&!this.lineClear(u,target,0,{fireTeam:u.team}))target=null;
      if(this.updateStackSniperAim(u,target,s))continue;
@@ -2414,6 +2488,9 @@ class FrontGame{
    else if(u.team===0&&this.moveOrder){const goal=this.squadMovePoint(u,this.medicTreatmentPoint(u,this.formationPoint(u,this.squadMoveAnchor(u)),s));if(dist(u,goal)>8)this.navigate(u,goal.x,goal.y,dt,u.type==='leader'?this.commanderMoveSpeed(goal.x-u.x,goal.y-u.y):this.squadFollowSpeed(u,u.regroup?.goal||goal,s.speed));}
    else if(u.type==='leader'&&u.team===0){if(this.input.x||this.input.y)this.move(u,this.input.x*1000,this.input.y*1000,dt,this.commanderMoveSpeed(this.input.x,this.input.y));}
    else if(this.captainStackHpMode&&u.team!==0){
+    const c=this.nearestStackCaptain(u);
+    if(!target&&c&&!this.isStationary(u)&&dist(u,c)>8)this.navigate(u,c.x,c.y,dt,s.speed);
+   }else if(captainAim&&!u.patrol){
     const c=this.nearestStackCaptain(u);
     if(!target&&c&&!this.isStationary(u)&&dist(u,c)>8)this.navigate(u,c.x,c.y,dt,s.speed);
    }else if(u.type==='leader'){

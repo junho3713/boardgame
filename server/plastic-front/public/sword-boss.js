@@ -44,11 +44,12 @@ class Trial extends Game{
  checkSwordPhase(b){const st=b.swords;if(st.phase!==1||b.hp>b.maxHp*.5)return;st.phase=2;st.phaseChanges++;st.phaseAt=this.time;st.pending=null;st.nextAttackAt=this.time+this.trialConfig.phaseWarning;for(const s of st.blades){s.mode='attack';s.action={stage:'return',started:this.time,from:{x:s.x,y:s.y,z:s.z||0},duration:this.trialConfig.returnTime};}this.notify('toast','각성 · 눈을 뜹니다! 모든 실드 해제 · 검4개 공격');}
  setSwordModes(modes){const b=this.trialBoss,st=b.swords;if(st.phase===2)return;st.pending={modes:[...modes],commitAt:this.time+this.trialConfig.modeWarning};st.nextAttackAt=st.pending.commitAt+.5;this.notify('toast','공수 전환 예고 · 파란 방향 방어 / 빨간 방향 개방');}
  startSwordPattern(name){
-  const b=this.trialBoss,st=b.swords,allies=this.captainStackHpMode?this.stackCaptains():this.supportDecoyTarget?.(b)?[this.supportDecoyTarget(b)]:this.alive(0);if(!allies.length||!PATTERNS.includes(name))return false;
+  const b=this.trialBoss,st=b.swords,captainPatterns=this.captainStackHpMode||this.usesBasicCombatRules();
+  const allies=captainPatterns?this.stackCaptains():this.supportDecoyTarget?.(b)?[this.supportDecoyTarget(b)]:this.alive(0);if(!allies.length||!PATTERNS.includes(name))return false;
   const red=st.blades.filter(s=>s.mode==='attack'&&!s.action);if(!red.length)return false;
   const cfg=this.trialConfig[name],rear=[...allies].sort((a,c)=>Number(['medic','sniper','mortar'].includes(c.type))-Number(['medic','sniper','mortar'].includes(a.type))||Math.hypot(c.x-b.x,c.y-b.y)-Math.hypot(a.x-b.x,a.y-b.y));
-  const leader=this.captainStackHpMode?this.nearestStackCaptain(b):this.commander(0),center=this.captainStackHpMode?{x:leader.x,y:leader.y}:{x:allies.reduce((n,u)=>n+u.x,0)/allies.length,y:allies.reduce((n,u)=>n+u.y,0)/allies.length};const v=this.trialViewport||{left:center.x-900,right:center.x+900,top:center.y-650,bottom:center.y+650};st.currentPattern=name;st.commandAt=this.time;st.commandFireAt=this.time+cfg.warn;st.volleyHits={};st.volleySerial=(st.volleySerial||0)+1;st.patternsUsed[name]=(st.patternsUsed[name]||0)+1;
-  const recallEligible=this.captainStackHpMode&&st.phase===2&&(name==='vertical'||name==='horizontal');
+  const leader=captainPatterns?this.nearestStackCaptain(b):this.commander(0),center=captainPatterns?{x:leader.x,y:leader.y}:{x:allies.reduce((n,u)=>n+u.x,0)/allies.length,y:allies.reduce((n,u)=>n+u.y,0)/allies.length};const v=this.trialViewport||{left:center.x-900,right:center.x+900,top:center.y-650,bottom:center.y+650};st.currentPattern=name;st.commandAt=this.time;st.commandFireAt=this.time+cfg.warn;st.volleyHits={};st.volleySerial=(st.volleySerial||0)+1;st.patternsUsed[name]=(st.patternsUsed[name]||0)+1;
+  const recallEligible=captainPatterns&&st.phase===2&&(name==='vertical'||name==='horizontal');
   if(recallEligible)st.recallRushes=(st.recallRushes??0)+1;
   const useRecall=recallEligible&&st.recallRushes%RECALL.cadence===1;
   if(useRecall)st.recallHits=[];
@@ -97,10 +98,11 @@ class Trial extends Game{
     const progress=clamp((this.time-r.fireAt)/r.duration,0,1),previous={x:s.x,y:s.y};
     s.x=mix(r.start.x,r.end.x,progress);s.y=mix(r.start.y,r.end.y,progress);
     s.z=Math.sin(progress*Math.PI)*14;s.angle=Math.atan2(r.end.y-r.start.y,r.end.x-r.start.x);
-    for(const captain of this.stackCaptains()){
-     if(st.recallHits.includes(captain.id)||segmentDistance(captain,previous,s)>r.radius+Types.leader.r)continue;
-     st.recallHits.push(captain.id);
-     this.damage(captain,captain.maxHp*RECALL.hitRatio*this.roomSpawnScaling(b).damage,b);
+    const victims=this.usesBasicCombatRules()?this.alive(0):this.stackCaptains();
+    for(const target of victims){
+     if(st.recallHits.includes(target.id)||segmentDistance(target,previous,s)>r.radius+(Types[target.type]?.r||12))continue;
+     st.recallHits.push(target.id);
+     this.damage(target,target.maxHp*RECALL.hitRatio*this.roomSpawnScaling(b).damage,b,'pattern');
     }
     if(progress>=1){s.action=null;s.z=0;this.trialStats.attacks++;}
     continue;
@@ -191,7 +193,7 @@ function install(){
  p.reset=function(...args){this.trialBoss=null;this.trialConfig=null;this.trialStats=null;this.trialPattern=null;return native.reset.apply(this,args);};
  p.updateBossPattern=function(u,dt){if(this.mode!=='bosslab'){if(u.type==='swordEmpress'){ensure(this,u);this.updateSwordBoss(u,dt);return true;}if(this.trialBoss?.hp>0&&this.updateSwordDodge(u,dt))return true;}return native.updateBossPattern.call(this,u,dt);};
  p.impact=function(shot){if(this.mode==='bosslab')return native.impact.call(this,shot);this.trialIncoming={x:shot.x,y:shot.y};try{return native.impact.call(this,shot);}finally{this.trialIncoming=null;}};
- p.damage=function(target,amount,source){if(this.mode==='bosslab')return native.damage.call(this,target,amount,source);if(target?.type==='swordEmpress'){ensure(this,target);const blade=blockedBlade(target,this.trialIncoming||source,this.trialConfig);if(blade){this.trialStats.blocked++;blade.blockAt=this.time;return;}const before=target.hp;native.damage.call(this,target,amount,source);this.trialStats.dealt+=Math.max(0,before-target.hp);if(target.hp>0)this.checkSwordPhase(target);return;}return native.damage.call(this,target,amount,source);};
+ p.damage=function(target,amount,source,attackKind){if(this.mode==='bosslab')return native.damage.call(this,target,amount,source,attackKind);if(target?.type==='swordEmpress'){ensure(this,target);const blade=blockedBlade(target,this.trialIncoming||source,this.trialConfig);if(blade){this.trialStats.blocked++;blade.blockAt=this.time;return;}const before=target.hp;native.damage.call(this,target,amount,source,attackKind);this.trialStats.dealt+=Math.max(0,before-target.hp);if(target.hp>0)this.checkSwordPhase(target);return;}return native.damage.call(this,target,amount,source,attackKind);};
  p.separateCrowd=function(live){if(this.captainStackHpMode||this.mode==='bosslab'||!(this.trialBoss?.hp>0))return native.separateCrowd.call(this,live);const actions=this.swordHazards(),safe=actions.length?live.filter(u=>u.team===0&&u.trialDodge&&this.swordPointSafe(u,u,actions,4)).map(u=>({u,x:u.x,y:u.y})):[];native.separateCrowd.call(this,live);for(const v of safe)if(!this.swordPointSafe(v.u,v.u,actions,4)){v.u.x=v.x;v.u.y=v.y;}};
 }
 install();

@@ -97,6 +97,7 @@ test('a living legacy bait extends from its original landing time and replaces d
 
 test('two enemies firing continuously in the real simulation cannot remove the bait before its full lifetime',()=>{
  const g=scene(),u=g.addSupportToy('toyDecoyMaker');u.toyNextAt=0;
+ const captain=g.commander(0);captain.hp=captain.maxHp=1e6;
  for(const key of ['updateMission','updateSwarm','updateBosses','updateArtillery','updateDefenses','updateBuildings','gainXP','levelCheck','updateMageQuest','updateLaserQuest'])g[key]=()=>{};
  for(let i=0;i<2;i++){const t=g.addUnit(2,'rifle',1700+i*20,6000,true);t.hp=t.maxHp=1e6;t.cooldown=0;}
  g.useSupportToy(u);const bait=g.supportBait(),hp=bait.hp;for(let i=0;i<606;i++){g.update(.05);assert.equal(bait.hp,hp);assert.ok(g.time<bait.toyExpires);}

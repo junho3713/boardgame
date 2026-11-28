@@ -20,16 +20,16 @@ test('killing a bomb immediately hits both hostile teams and nearby allies once'
  g.damage(u,1e6,c);a.ok(enemy.hp<hp&&red.hp<hp&&ally.hp<hp);a.equal(far.hp,hp);a.equal(g.effects.filter(e=>e.visualKind==='bombBug').length,1);
  const after=enemy.hp;g.damage(u,1e6,c);g.detonateBombBug(u,c);a.equal(enemy.hp,after);
 });
-test('bombs add one quarter of a friendly victim’s max HP and keep the ant-only multiplier',()=>{
+test('bombs include the max-HP term before troop reduction and keep the ant-only bonus',()=>{
  const g=scene(),b=bug(g),ally=g.addUnit(0,'rifle',b.x-120,b.y),ant=bug(g,'ant',b.x+25);
  for(const u of [ally,ant])u.hp=u.maxHp=2000;
  const flat=g.stats(b).damage;
  g.defenseFactor=()=>1;
  g.detonateBombBug(b);
- a.equal(ally.hp,2000-flat-500);a.equal(ant.hp,2000-2*flat);
+ a.equal(ally.hp,2000-(flat+500)*.1);a.equal(ant.hp,2000-2*flat);
  const early=bug(g);early.openingBombBug=true;ally.hp=2000;ant.hp=2000;
  g.detonateBombBug(early);
- a.ok(Math.abs(ally.hp-(2000-g.stats(early).damage*.2-500))<1e-8);
+ a.ok(Math.abs(ally.hp-(2000-(g.stats(early).damage*.2+500)*.1))<1e-8);
 });
 test('a dense chain uses one explosion per bug and credits the initiating player',()=>{
  const g=scene(),c=g.commander(0),bugs=Array.from({length:30},(_,i)=>bug(g,'bombBug',1500+i*3));for(const u of bugs)u.hp=1;

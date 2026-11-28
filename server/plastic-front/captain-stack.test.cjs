@@ -96,10 +96,10 @@ test('stealth prevents independent targeting but never locks the active drone ba
  assert(g.isDroneStealthed(drone));g.damage(drone,20,ant);assert.equal(drone.hp,drone.maxHp);
  g.damage(c,20,ant);assert(drone.hp<drone.maxHp);assert.equal(c.hp,c.maxHp);
 });
-test('basic mode retains normal targeting, individual casualties and old save compatibility',()=>{
+test('basic mode retains separate HP and saves the demoted unit; stack saves retain their guard',()=>{
  const g=battle(false),c=g.commander(0),tank=add(g,'tank',3);
  assert(g.canTarget(ant,tank));g.damage(c,10,ant);assert(c.hp<c.maxHp);assert.equal(tank.hp,tank.maxHp);
- g.damage(tank,1e7,ant);assert.equal(tank.hp,0);assert(!tank.recoveredAs);
+ g.damage(tank,1e7,ant);assert.equal(tank.hp,0);assert.equal(g.units.find(u=>u.id===tank.recoveredAs).star,2);
  const old=pack(g);delete old.fields.captainStackHpMode;assert.equal(unpack(battle(true),old).captainStackHpMode,false);
  const stacked=battle();stacked.commander(0).stackGuardUntil=40.15;
  const restored=unpack(battle(false),pack(stacked));assert(restored.captainStackHpMode);assert.equal(restored.commander(0).stackGuardUntil,40.15);
@@ -206,16 +206,16 @@ test('stack sniper warns along a fixed line and its shot can be dodged after loc
   assert.equal(c.hp===c.maxHp,dodge);
  }
  const g=battle(false),c=g.commander(0),u=g.addUnit(1,'sniper',c.x-180,c.y,true);
- g.lineClear=()=>true;u.cooldown=0;g.updateBattleUnits(0,g.commander(1));assert.equal(u.sniperAim.target,c);assert.equal(u.sniperAim.fireAt,40.5);assert(!u.sniperAim.stack);
+ g.lineClear=()=>true;u.cooldown=0;g.updateBattleUnits(0,g.commander(1));assert.equal(u.sniperAim.target,c);assert.equal(u.sniperAim.fireAt,41.3);assert(u.sniperAim.stack);
 });
 
-test('stack parrot shell lands on the two-second warning deadline',()=>{
+test('the parrot shell lands on the two-second warning deadline in both modes',()=>{
  for(const stack of [true,false]){
   const g=battle(stack),c=g.commander(0);
   g.obstacles=[];g.viewport={width:900,height:720};g.camera={x:c.x,y:c.y};g.lineClear=()=>true;
   const cannon=g.addUnit(1,'pirateCannon',c.x-230,c.y,true);cannon.cooldown=0;
   g.updatePirateCannon(cannon,0);const f=cannon.pirateFuse;assert(f);
-  const deadline=stack?42:42.32;
+  const deadline=42;
   assert(Math.abs(g.bossHazards().find(h=>h.x===f.x&&h.y===f.y).landAt-deadline)<1e-8);
   g.time=f.fireAt;g.updatePirateCannon(cannon,0);
   const shot=g.pirateShells[0];assert(Math.abs(shot.landAt-deadline)<1e-8);

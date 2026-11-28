@@ -21,9 +21,9 @@ function install({FrontGame}){
  }
  p.reset=function(...args){const result=reset.apply(this,args);this.pirateShells=[];return result;};
  p.isStationary=function(u){return !!u?.pirateFuse||stationary.call(this,u);};
- p.damage=function(t,amount,source){
+ p.damage=function(t,amount,source,attackKind){
   const alliedIntercept=t.pirateFuse&&t.hp>0&&source?.team===0&&t.team!==0&&this.time>=(t.toyStunUntil||0)&&!this.luckyFlashActive?.(t);
-  const result=damage.call(this,t,amount,source);
+  const result=damage.call(this,t,amount,source,attackKind);
   if(t.hp<=0&&t.pirateFuse){
    const fuse=t.pirateFuse;cancel(t);
    if(alliedIntercept){
@@ -44,7 +44,7 @@ function install({FrontGame}){
    this.effects.push({kind:'pirateMuzzle',source:u,x:u.x,y:u.y,angle:fuse.angle,team:u.team,t:.36,max:.36});
    this.notify('fire',u);return;
   }
-  const candidates=targets(this,u).sort((a,b)=>this.targetDistance(u,a)-this.targetDistance(u,b));
+  const candidates=this.enemyAimCandidates(u,targets(this,u)).sort((a,b)=>this.targetDistance(u,a)-this.targetDistance(u,b));
   const bait=this.supportDecoyTarget?.(u);
   if(bait&&candidates.includes(bait)){candidates.splice(candidates.indexOf(bait),1);candidates.unshift(bait);}
   // No offscreen opening salvos. Approach until players can see the fuse and its target is in range.
@@ -58,7 +58,7 @@ function install({FrontGame}){
   u.face=u.aimFace=angle;
   if(u.cooldown>0)return;
   u.route=u.routeGoal=null;
-  const landAt=this.captainStackHpMode?this.time+stackImpactDelay:undefined;
+  const landAt=this.captainStackHpMode||this.usesBasicCombatRules()?this.time+stackImpactDelay:undefined;
   u.pirateFuse={x:target.x,y:target.y,angle,radius,startedAt:this.time,fireAt:landAt==null?this.time+windup:landAt-flight,...(landAt==null?{}:{landAt})};
  };
  p.updatePirateShells=function(){
