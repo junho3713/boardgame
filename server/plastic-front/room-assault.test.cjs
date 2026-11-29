@@ -1,11 +1,11 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {FrontGame}=require('./public/engine.js');
+const {FrontGame,FrontProfile,PERMANENT}=require('./public/engine.js');
 const {CoopGame}=require('./public/coop-engine.js');
 require('./public/two-star.js');
 require('./public/sword-boss.js');
-const {pack,unpack}=require('./public/autoplay.js');
+const {pack,unpack,FrontAutoProfile}=require('./public/autoplay.js');
 
 const fresh=()=>{
  const game=new FrontGame({},undefined,{map:'livingroom-assault'});
@@ -18,6 +18,76 @@ const fresh=()=>{
 };
 const bosses=game=>game.units.filter(u=>u.boss&&!u.roadCaptain).map(u=>u.type);
 const tickBoss=(game,time)=>{game.time=time;game.updateRoomBosses();};
+
+function liveAssault(profile,options={}){
+ const game=new FrontGame({},profile,{map:'livingroom-assault',realtimeSummons:true,...options});
+ game.phase='playing';
+ return game;
+}
+function killRewards(game,target){
+ const crystals=()=>game.experienceDrops.reduce((sum,drop)=>sum+drop.amount,0);
+ const before=[game.cash[0],crystals(),game.profile.gold];
+ game.damage(target,1e9,game.commander(0));
+ assert.equal(target.hp,0);
+ return [game.cash[0]-before[0],crystals()-before[1],game.profile.gold-before[2]];
+}
+function killAnt(game,flags={roomWave:true}){
+ const c=game.commander(0);
+ return killRewards(game,Object.assign(game.addUnit(2,'ant',c.x+110,c.y,true),flags));
+}
+function checkRewards(actual,gold,xp,profileGold){
+ assert.equal(actual[0],gold);
+ assert.ok(Math.abs(actual[1]-xp)<1e-8,`XP ${actual[1]}, expected ${xp}`);
+ assert.equal(actual[2],profileGold);
+}
+
+test('rotation wave kill rewards taper from 8 to 9 minutes and stay reduced after the rush',()=>{
+ const game=liveAssault();
+ for(const [time,gold,xp] of [[479.95,5,7],[480,5,7],[510,4,7*.825],[540,2,7*.65]]){
+  game.time=time;
+  checkRewards(killAnt(game),gold,xp,2);
+ }
+ game.startRoomAssault(true);
+ checkRewards(killAnt(game),2,7*.65,2);
+ game.time=720;
+ assert.equal(game.roomFever(),false);
+ checkRewards(killAnt(game),2,7*.65,2);
+ assert.equal(game.income(0),1.5);
+ const restored=unpack(liveAssault(),pack(game));
+ checkRewards(killAnt(restored),2,7*.65,2);
+ const maxed=new FrontProfile({upgrades:Object.fromEntries(Object.entries(PERMANENT).map(([key,rule])=>[key,rule.max]))});
+ const strong=liveAssault(maxed);strong.time=720;
+ checkRewards(killAnt(strong),2,7*.65,2*(1+.1*maxed.upgrades.gold));
+});
+
+test('early portal closure smoothly tapers only ordinary wave kills and preserves boss and guard rewards',()=>{
+ const game=liveAssault();game.time=450;game.startRoomAssault();
+ game.time=479;
+ checkRewards(killAnt(game),8,7*1.6,2);
+ game.time=510;
+ checkRewards(killAnt(game),5,7*(1.6+.65)/2,2);
+ game.time=600;
+ checkRewards(killAnt(game),2,7*.65,2);
+ checkRewards(killAnt(game,{}),8,7*1.6,2);
+ checkRewards(killAnt(game,{roomWave:true,rareSupplyGuard:true}),8,7*1.6,2);
+ game.spawnRoomAssaultBoss('stagBeetle',undefined,0);
+ const boss=game.units.find(u=>u.rotationSlot===0&&!u.miniBoss);
+ boss.roomWave=true;
+ checkRewards(killRewards(game,boss),80*1.6,38*4*1.6,40);
+});
+
+test('wave rewards keep their existing rates in stack, legacy, endless, idle and cooperative campaigns',()=>{
+ const endless=liveAssault();endless.roomCampaign.endless=true;
+ for(const game of [liveAssault(undefined,{captainStackHpMode:true}),fresh(),endless,liveAssault(new FrontAutoProfile())]){
+  game.time=550;game.startRoomAssault();
+  const [gold,xp]=killAnt(game);
+  assert.equal(gold,8);assert.ok(Math.abs(xp-7*1.6)<1e-8);
+ }
+ for(const game of [new CoopGame({},{realtimeSummons:true}),liveAssault(undefined,{map:'livingroom-star'})]){
+  game.phase='playing';game.time=550;
+  checkRewards(killAnt(game),5,7,2);
+ }
+});
 
 test('8–12 minute frontline exchanges are limited to solo normal assault waves',()=>{
  const map='livingroom-assault';

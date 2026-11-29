@@ -1445,9 +1445,9 @@ class FrontGame{
     const slot=ROOM_CAMPAIGN.config.rotation.slots[target.rotationSlot];
     if(slot)cash=slot.gold*(target.miniBoss?.5:1);
     const xp=slot?.xp??(room?ROOM_KILL_XP[target.type]:undefined)??originalXP[target.type]??9;
-    const fever=this.roomFever()?ROOM_CAMPAIGN.config.assault.rewardMultiplier:1;
-    const award=(boss?xp*(target.miniBoss?2.5:4):Math.ceil(xp*(target.ambient?.22:1)))*fever;
-    this.earnDefeatXP(target,award,boss);this.rollCombatDrop(target);this.cash[0]+=Math.ceil(cash*(!boss&&target.ambient?.25:1))*(target.type==='assassin'?1:fever);
+    const award=this.roomKillRewards(target,Math.ceil(cash*(!boss&&target.ambient?.25:1)),
+     boss?xp*(target.miniBoss?2.5:4):Math.ceil(xp*(target.ambient?.22:1)));
+    this.earnDefeatXP(target,award.xp,boss);this.rollCombatDrop(target);this.cash[0]+=award.gold;
     if(boss)this.activateExperienceMagnet(target,this.coop?[0,1]:[0]);
    }
    if(target.finalBoss){this.finalBattle.killed=true;if(this.isRoomCampaign()){this.finish('win','finalBoss');return;}}

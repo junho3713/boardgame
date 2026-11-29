@@ -400,6 +400,7 @@ function updateIntel(){
 let fusionReturn='playing';
 function renderFusion(){
  const destiny=game.starExperiment&&game.mode==='pve';
+ const staged=game.isSoloAssaultRotation(),unlocked=game.hasDestinyFusion(),wait=Math.ceil(game.assaultAwakeningRemaining());
  $('fusionTitle').textContent=destiny?'병과 합성과 운명의 별':'병과 합성';
  const rules=[
   '같은 병과 1성 3기가 모이면 2성 1기로 자동 합성됩니다.',
@@ -409,12 +410,12 @@ function renderFusion(){
  ];
  if(destiny)rules.push(
   game.roomCampaign?.rotation?'7분 미드 보스 또는 8분 정식 보스가 운명의 별을 한 번 떨어뜨립니다.':game.isRoomAssault()?'최전방 포탈 파괴 또는 12분 과부하 때 운명의 별이 나타납니다.':'9분 장수풍뎅이 미드 보스와 14분 정식 보스 장수말벌을 처치하면 각각 운명의 별이 떨어집니다.',
-  game.hasDestinyFusion()?'3성 합성 해금 완료. 같은 병과 2성 3기가 모이면 자동으로 합성됩니다.':'별을 획득하면 같은 병과 2성 3기가 모일 때마다 3성 1기로 자동 합성됩니다.',
+  staged?`같은 병과 2성 3기가 모이면 운명의 별로 각성합니다. 첫 각성은 즉시, 이후에는 분대 전체에서 ${window.FrontTwoStar.RULES.assaultAwakeningInterval}초마다 한 병과씩 각성합니다. 대기 중인 2성은 계속 싸웁니다.`:unlocked?'3성 합성 해금 완료. 같은 병과 2성 3기가 모이면 자동으로 합성됩니다.':'별을 획득하면 같은 병과 2성 3기가 모일 때마다 3성 1기로 자동 합성됩니다.',
   '3성 공격력 ×8 · 체력 ×5.5 · 공격속도와 공격 범위 +30% · 병과별 최대 1기'
  );
  $('fusionRules').innerHTML=rules.join('<br>');
  $('fusionGrid').innerHTML=roster.map(type=>{
-  const status=game.threeStarCount(type)?'3성 완성':game.twoStarCount(type)>=3?(destiny?'운명의 별로 3성 합성 가능':'2성 최대 편성'):'같은 병과 1성 3기 → 2성';
+  const status=game.threeStarCount(type)?'3성 완성':game.twoStarCount(type)<3?'같은 병과 1성 3기 → 2성':!destiny?'2성 최대 편성':!unlocked?'운명의 별 획득 대기':wait?`분대 각성까지 ${wait}초`:'3성 합성 준비';
   return `<div class="fusion-status"><b>${types[type].name}</b><span>${game.starRosterLabel(type)}</span><small>${status}</small></div>`;
  }).join('');
 }
@@ -426,7 +427,11 @@ function updateUI(){syncBattleMusic();if(game.phase!=='ready')unitModels.prefetc
  $('rollKeyState').textContent=rollCooldown>0?'구르기 '+rollCooldown.toFixed(1)+'초':'전술 구르기';
  $('manualAimBadge').hidden=!acceptsCombatInput()||!cursorAimEnabled;
  fieldSupplyUI.update();summonHud.update(game);
- $('fusionBtn').hidden=!game.starExperiment||game.mode!=='pve';$('fusionBtn').disabled=!['playing','paused'].includes(game.phase);if(game.starExperiment)$('fusionBtn').textContent='★★ 병과 합성';
+ $('fusionBtn').hidden=!game.starExperiment||game.mode!=='pve';$('fusionBtn').disabled=!['playing','paused'].includes(game.phase);
+ if(game.starExperiment){
+  const wait=Math.ceil(game.assaultAwakeningRemaining());
+  $('fusionBtn').textContent=wait?`★★★ 각성 대기 ${wait}초`:'★★ 병과 합성';
+ }
  const room=game.bounds().id==='livingroom',desk=game.isDesktopDefense();$('mapName').textContent=desk?'DESK DEFENSE':room?(game.starExperiment?'LIVING ROOM':'LIVING ROOM CLASSIC'):'BACKYARD';$('mapSubtitle').textContent=desk?'책상 위 방어선 · 북쪽 공세 / 20분 생존':room?'확장 거실 · 혼합 공세':'작전 구역 · 뒷마당';renderBattlefieldChoice();
  renderBuild();updateIntel();
  $('headerGold').textContent=Math.floor(profile.gold);$('startGold').textContent=Math.floor(profile.gold);$('supportCash').textContent=Math.floor(game.cash[0]);

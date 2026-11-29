@@ -172,3 +172,38 @@ test('promoted snipers keep evolved parallel fire and lucky jeeps keep their thr
  assert.ok(shots.every(s=>s.target===point&&s.commandAngle===0&&s.evoStyle==='pierce'));
  assert.equal(g.luckyOdds(lucky).missiles,.06);g.evolved.lucky=true;assert.equal(g.luckyOdds(lucky).missiles,.14);
 });
+
+test('solo assault awakens one prepared class per 75 seconds of play, including after a save',()=>{
+ let g=game('livingroom-assault');g.phase='playing';g.time=450;
+ for(const type of ['rifle','medic','tank'])addTwos(g,type,3);
+ const c=g.commander(0),star={active:true,destinyStar:true,x:c.x,y:c.y};g.pickups.push(star);
+ assert.equal(g.collectFieldSupply(star),true);
+ const tally=rank=>g.alive(0).filter(u=>u.star===rank).length;
+ assert.equal(tally(3),1);assert.equal(tally(2),6);assert.equal(g.assaultAwakeningRemaining(),75);
+ g.time+=70;g=unpack(game(),pack(g));
+ assert.equal(g.assaultAwakeningRemaining(),5);
+ g.time+=4.99;g.autoFuseUnits();assert.equal(tally(3),1);assert.equal(tally(2),6);
+ g.time=525;g.autoFuseUnits();assert.equal(tally(3),2);assert.equal(tally(2),3);
+ g.autoFuseUnits();assert.equal(tally(3),2);assert.equal(g.assaultAwakeningRemaining(),75);
+ g.time=650;g.autoFuseUnits();assert.equal(tally(3),3);assert.equal(g.assaultAwakeningRemaining(),75);
+});
+
+test('an old assault keeps its earned third star and demotion does not reset the timer',()=>{
+ const g=game('livingroom-assault');g.phase='playing';g.time=570;
+ g.pickups.push({active:false,destinyStar:true});const [old]=addTwos(g,'tank',1);
+ old.star=3;old.hp=old.maxHp=g.stats(old).hp;
+ addTwos(g,'medic',3);g.autoFuseUnits();
+ assert.equal(g.threeStarCount('tank'),1);assert.equal(g.twoStarCount('medic'),3);
+ g.time+=25;old.hp=0;const survivor=g.recoverTwoStarLoss(old);assert.equal(survivor.star,2);
+ g.autoFuseUnits();assert.equal(g.assaultAwakeningRemaining(),50);
+ g.time+=50;g.autoFuseUnits();assert.equal(g.threeStarCount('medic'),1);
+});
+
+test('captain stack assault still promotes both prepared classes on collecting the same star',()=>{
+ const g=new FrontGame({},undefined,{map:'livingroom-assault',captainStackHpMode:true});g.start();
+ for(const type of ['rifle','medic'])addTwos(g,type,3);
+ const c=g.commander(0),star={active:true,destinyStar:true,x:c.x,y:c.y};g.pickups.push(star);
+ assert.equal(g.collectFieldSupply(star),true);
+ assert.equal(g.threeStarCount('rifle'),1);assert.equal(g.threeStarCount('medic'),1);
+ assert.equal(g.assaultAwakeningRemaining(),0);
+});

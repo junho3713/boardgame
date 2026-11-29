@@ -9,6 +9,29 @@ Types.swordEmpress={name:CONFIG.name,hp:CONFIG.hp,damage:0,rate:100,range:0,spee
 function segmentDistance(p,a,b){const dx=b.x-a.x,dy=b.y-a.y,t=clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy||1),0,1);return Math.hypot(p.x-a.x-dx*t,p.y-a.y-dy*t);}
 function actionDistance(p,a){return ['drop','rear'].includes(a.pattern)?Math.hypot(p.x-a.end.x,p.y-a.end.y):segmentDistance(p,a.start,a.end);}
 function formationCenter(value,low,high,span){return high-low>=span+90?clamp(value,low+span/2+45,high-span/2-45):value;}
+// Aim one lane through the captain as the warning opens. Keep parallel lanes spaced even against a wall.
+function targetedSwordLanes(name,center,boss,bounds,cfg,count,volley){
+ const angle=name==='spin'?Math.atan2(center.y-boss.y,center.x-boss.x):0;
+ const dx=name==='spin'?Math.cos(angle):name==='vertical'?(center.x>=boss.x?1:-1):0;
+ const dy=name==='spin'?Math.sin(angle):name==='horizontal'?(center.y>=boss.y?1:-1):0;
+ const nx=-dy,ny=dx,projection=center.x*nx+center.y*ny;
+ const low=Math.min(0,bounds.width*nx)+Math.min(0,bounds.height*ny);
+ const high=Math.max(0,bounds.width*nx)+Math.max(0,bounds.height*ny);
+ const preferred=volley%2?Math.floor((count-1)/2):Math.ceil((count-1)/2);
+ const centerLane=clamp(preferred,Math.max(0,count-1-Math.floor((high-projection)/cfg.spacing)),Math.min(count-1,Math.floor((projection-low)/cfg.spacing)));
+ const lead=name==='spin'?clamp(Math.hypot(center.x-boss.x,center.y-boss.y)-95,cfg.length*.25,cfg.length*.8):cfg.length/2;
+ return Array.from({length:count},(_,i)=>{
+  const offset=(i-centerLane)*cfg.spacing,x=center.x+nx*offset,y=center.y+ny*offset;
+  let enter=-Infinity,exit=Infinity;
+  for(const [origin,direction,size] of [[x,dx,bounds.width],[y,dy,bounds.height]]){
+   if(Math.abs(direction)<1e-9)continue;
+   const a=-origin/direction,b=(size-origin)/direction;
+   enter=Math.max(enter,Math.min(a,b));exit=Math.min(exit,Math.max(a,b));
+  }
+  const start=clamp(-lead,enter,Math.max(enter,exit-cfg.length)),end=Math.min(exit,start+cfg.length);
+  return {start:{x:x+dx*start,y:y+dy*start},end:{x:x+dx*end,y:y+dy*end}};
+ });
+}
 function idlePoint(b,s){return{x:b.x+Math.cos(s.dir)*CONFIG.orbit,y:b.y+Math.sin(s.dir)*CONFIG.orbit};}
 function blockedBlade(b,source,cfg=CONFIG){if(!source||!Number.isFinite(source.x)||!Number.isFinite(source.y)||b.swords.phase===2)return null;const a=Math.atan2(source.y-b.y,source.x-b.x);return b.swords.blades.find(s=>s.mode==='defend'&&Math.abs(delta(a,s.dir))<=cfg.shieldHalfAngle+1e-9)||null;}
 class Trial extends Game{
@@ -54,9 +77,12 @@ class Trial extends Game{
   const useRecall=recallEligible&&st.recallRushes%RECALL.cadence===1;
   if(useRecall)st.recallHits=[];
   const centerBlade=Math.floor((red.length-1)/2);
+  const lockedLanes=st.phase===2&&this.isSoloAssaultRotation()&&['spin','vertical','horizontal'].includes(name)?
+   targetedSwordLanes(name,center,b,this.bounds(),cfg,red.length,st.patternsUsed[name]):null;
   red.forEach((s,i)=>{
    const target=name==='rear'?rear[i%rear.length]:allies[Math.floor(this.random()*allies.length)],safe=p=>({x:clamp(p.x,120,this.bounds().width-120),y:clamp(p.y,120,this.bounds().height-120)});let start,end;
    if(name==='drop'||name==='rear'){end=safe({x:target.x+(i?Math.cos(i*2.4)*42:0),y:target.y+(i?Math.sin(i*2.4)*42:0)});if(!this.isRoomAssault()&&Math.hypot(end.x-b.x,end.y-b.y)<170){const a=Math.atan2(end.y-b.y,end.x-b.x);end=safe({x:b.x+Math.cos(a)*170,y:b.y+Math.sin(a)*170});}start={...end};}
+   else if(lockedLanes){({start,end}=lockedLanes[i]);}
    else if(name==='vertical'){const sign=center.x>=b.x?1:-1;start={x:clamp(center.x-sign*350,v.left+80,v.right-80),y:clamp(formationCenter(center.y,v.top,v.bottom,(red.length-1)*cfg.spacing),160+(red.length-1)*cfg.spacing/2,this.bounds().height-160-(red.length-1)*cfg.spacing/2)+(i-(red.length-1)/2)*cfg.spacing};end={x:start.x+sign*cfg.length,y:start.y};}
    else if(name==='horizontal'){const sign=center.y>=b.y?1:-1;start={x:clamp(formationCenter(center.x,v.left,v.right,(red.length-1)*cfg.spacing),160+(red.length-1)*cfg.spacing/2,this.bounds().width-160-(red.length-1)*cfg.spacing/2)+(i-(red.length-1)/2)*cfg.spacing,y:clamp(center.y-sign*350,v.top+100,v.bottom-100)};end={x:start.x,y:start.y+sign*cfg.length};}
    else{const angle=Math.atan2(center.y-b.y,center.x-b.x),dx=Math.cos(angle),dy=Math.sin(angle),lane=(i-(red.length-1)/2)*cfg.spacing;start={x:b.x+dx*95-dy*lane,y:b.y+dy*95+dx*lane};end={x:start.x+dx*cfg.length,y:start.y+dy*cfg.length};}

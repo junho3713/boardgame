@@ -34,8 +34,8 @@ test('the left shield segment shrinks without changing the width of the right he
  }
 });
 
-function finaleFixture(stack=true,coop=false){
- const g=coop?new CoopGame({}, {captainStackHpMode:stack}):new FrontGame({},undefined,{map:'livingroom-star',captainStackHpMode:stack});
+function finaleFixture(stack=true,coop=false,map='livingroom-star'){
+ const g=coop?new CoopGame({}, {captainStackHpMode:stack}):new FrontGame({},undefined,{map,captainStackHpMode:stack});
  g.units=g.units.filter(u=>u.team===0&&u.type==='leader');
  g.phase='playing';g.time=1200;g.obstacles=[];
  const c=g.commander(0);Object.assign(c,{x:1500,y:1450});
@@ -96,4 +96,44 @@ test('recall telegraphs before striking and deals at most one hit to each living
  for(const {amount,source} of calls){a.equal(source,b);a.equal(amount,c.maxHp*.2*g.roomSpawnScaling(b).damage);}
  g.time=path.fireAt+path.duration+.01;g.updateSwordBoss(b,.05);
  a.ok(blades.every(blade=>blade.action===null));a.equal(calls.length,2);
+});
+
+function openAwakenedVolley(g,b,name){
+ b.hp=b.maxHp*.5;g.checkSwordPhase(b);
+ for(const blade of b.swords.blades)blade.action=null;
+ a.ok(g.startSwordPattern(name));return b.swords.blades.map(s=>s.action);
+}
+for(const name of ['vertical','horizontal','spin'])test('solo assault '+name+' locks a damaging lane and leaves the adjacent gap safe',()=>{
+ for(const dodge of [false,true]){
+  const {g,b,c}=finaleFixture(false,false,'livingroom-assault'),before=c.hp,aim={x:c.x,y:c.y};
+  const lanes=openAwakenedVolley(g,b,name),primary=lanes.find(l=>sword.actionDistance(aim,l)<1e-6);
+  a.ok(primary);a.equal(primary.fireAt,g.time+sword.CONFIG[name].warn);
+  const dx=primary.end.x-primary.start.x,dy=primary.end.y-primary.start.y,length=Math.hypot(dx,dy);
+  if(dodge){c.x-=dy/length*sword.CONFIG[name].spacing/2;c.y+=dx/length*sword.CONFIG[name].spacing/2;}
+  g.time=primary.fireAt-.005;g.updateSwordBoss(b,.01);a.equal(c.hp,before);
+  while(g.time<primary.fireAt+primary.duration){
+   g.time+=.01;g.updateSwordBoss(b,.01);
+  }
+  a.equal(sword.actionDistance(aim,primary)<1e-6,true);
+  if(dodge)a.equal(c.hp,before);else a.ok(c.hp<before);
+ }
+});
+
+test('aimed lanes alternate the outer blade, fit the map edges, and are exclusive to solo assault',()=>{
+ const {g,b,c}=finaleFixture(false,false,'livingroom-assault');
+ const first=openAwakenedVolley(g,b,'vertical'),next=openAwakenedVolley(g,b,'vertical');
+ a.notEqual(first.findIndex(l=>sword.actionDistance(c,l)<1e-6),next.findIndex(l=>sword.actionDistance(c,l)<1e-6));
+ const {width,height}=g.bounds();
+ for(const x of [42,width-42])for(const y of [42,height-42])for(const name of ['vertical','horizontal','spin']){
+  Object.assign(c,{x,y});
+  const lanes=openAwakenedVolley(g,b,name);
+  a.ok(lanes.some(l=>sword.actionDistance(c,l)<1e-6));
+  for(const l of lanes)for(const point of [l.start,l.end]){
+   a.ok(point.x>=-1e-6&&point.x<=width+1e-6&&point.y>=-1e-6&&point.y<=height+1e-6);
+  }
+ }
+ for(const [map,stack] of [['livingroom-star',false],['livingroom-assault',true]]){
+  const f=finaleFixture(stack,false,map),lanes=openAwakenedVolley(f.g,f.b,'vertical');
+  a.ok(lanes.every(l=>sword.actionDistance(f.c,l)>sword.CONFIG.vertical.radius));
+ }
 });

@@ -2,7 +2,7 @@
 (function(root){'use strict';
 const api=typeof module!=='undefined'&&module.exports?require('./engine.js'):root,Game=api.FrontGame,roster=api.ROSTER||root.FrontRoster;
 const fusionRoster=[...roster,'multiDrone'];
-const RULES={copies:3,maxTwoStars:3,capacityGains:[1,1,2,2,3],roulettes:3,
+const RULES={copies:3,maxTwoStars:3,capacityGains:[1,1,2,2,3],roulettes:3,assaultAwakeningInterval:75,
  three:{sniperShots:2,lucky:{normal:{glue:.44,mine:.20,spray:.24,missiles:.06,blank:.06},evolved:{glue:.29,mine:.13,spray:.41,missiles:.14,blank:.03}}}};
 const p=Game.prototype,stats=p.stats,upgrade=p.upgradeBalance,buy=p.buy,bonus=p.abilityBonus,remaining=p.recruitmentRemaining,lucky=p.updateLuckyUnit,scale=p.luckyScale,odds=p.luckyOdds,projectiles=p.fireUnitProjectiles;
 p.isThreeStarExperiment=function(){return false;}; // Legacy callers checking for the retired battlefield.
@@ -47,6 +47,7 @@ function mergeCopies(type,fromStar){
  if(type==='rocket')for(const mine of this.blockMines||[])if(copies.includes(mine.source))mine.source=survivor;
  if(type==='lucky')for(const list of [this.luckySalvos,this.luckySprays,this.luckyMines,this.luckyGlues,this.luckyFlashes])for(const effect of list||[])if(copies.includes(effect.source)){const index=copies.indexOf(effect.source);effect.source=survivor;if(effect.ownerId!==undefined)effect.ownerId=survivor.id;effect.rouletteChannel=fromStar===1?index:(effect.rouletteChannel??0);}
  for(const u of copies.slice(1)){u.hp=0;u.merged=true;u.trialDodge=null;}
+ if(fromStar===2&&this.isSoloAssaultRotation())this.roomCampaign.nextAwakeningAt=this.time+RULES.assaultAwakeningInterval;
  const r=this.rankCombat(survivor);this.notify('toast',this.stats(survivor).name+' '+'★'.repeat(survivor.star)+` 합성 · 공격 ×${r.damage} / 체력 ×${r.hp}`+(type==='medic'?` / 치료 ×${r.heal}`:''));this.notify('change');return survivor;
 }
 p.fuseUnit=function(type,fromStar=1){return fromStar===1?mergeCopies.call(this,type,1):null;};
@@ -82,11 +83,23 @@ p.destinyStarTypes=function(){
  }
  return fusionRoster.filter(type=>counts.get(type)>=RULES.copies&&!promoted.has(type));
 };
+p.assaultAwakeningRemaining=function(){
+ return this.isSoloAssaultRotation()?Math.max(0,(this.roomCampaign.nextAwakeningAt??0)-this.time):0;
+};
 function promoteDestinyUnits(game){
- if(!game.hasDestinyFusion())return;
+ if(game.assaultAwakeningRemaining()>1e-8||!game.hasDestinyFusion())return;
+ const staged=game.isSoloAssaultRotation();
+ if(staged&&game.roomCampaign.nextAwakeningAt==null){
+  // Old runs have no timestamp. Keep earned units and start one new interval for an existing tier three.
+  const alreadyAwakened=game.units.some(u=>u.team===0&&u.star===3&&u.hp>0);
+  game.roomCampaign.nextAwakeningAt=alreadyAwakened?game.time+RULES.assaultAwakeningInterval:0;
+  if(alreadyAwakened)return;
+ }
  for(const type of game.destinyStarTypes()){
   const u=mergeCopies.call(game,type,2);
-  if(u)game.awakeningImpact(u);
+  if(!u)continue;
+  game.awakeningImpact(u);
+  if(staged)break;
  }
 }
 const collectSupply=p.collectFieldSupply;
@@ -96,7 +109,8 @@ p.collectFieldSupply=function(pickup){
  if(!pickup.active||this.hasDestinyFusion()||commander.hp<=0||Math.hypot(commander.x-pickup.x,commander.y-pickup.y)>=60)return false;
  pickup.active=false;
  pickup.destinyOwner=this.coop?this.coopOwner:0;
- this.notify('toast','운명의 별 획득 · 같은 병과 2성 3기가 모이면 3성으로 자동 합성');
+ if(this.isSoloAssaultRotation())this.roomCampaign.nextAwakeningAt=0;
+ this.notify('toast',this.isSoloAssaultRotation()?`운명의 별 획득 · 2성 3기로 첫 각성 · 이후 분대 공용 ${RULES.assaultAwakeningInterval}초`:'운명의 별 획득 · 같은 병과 2성 3기가 모이면 3성으로 자동 합성');
  this.autoFuseUnits();
  this.notify('change');return true;
 };

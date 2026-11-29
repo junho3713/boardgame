@@ -33,6 +33,7 @@ const config={rotation,version:116,duration:1200,enemyLuckyInterval:5,recoverySe
  lateWaves:{from:900,closedCount:.8,closedInterval:1.15,openExtra:2,openInterval:.8},
  bossRush:{from:960,extraBosses:{crimsonAce:{type:'crimsonAce',name:'진홍 전차 에이스',pattern:'rearBarrage'}},pairs:[{at:960,types:['stagBeetle','bayonetCaptain']},{at:1020,types:['bladeGuard','rhinoBeetle']},{at:1080,types:['bikeRaider','hornet']},{at:1140,types:['crimsonAce','stagBeetle']}],troops:{boss:{openCount:3,closedCount:2,openInterval:3.6,closedInterval:4.2,cap:28},between:{openCount:5,closedCount:4,openInterval:3,closedInterval:3.6,cap:36}}},
  assault:{overloadAt:720,duration:180,openingBossHpScale:.8,rewardMultiplier:1.6,cap:64,batch:12,interval:2.6,
+  waveRewards:{from:480,fullAt:540,gold:.45,xp:.65},
   opening:[{at:180,type:'stagBeetle'},{at:330,type:'bayonetCaptain'},{at:480,type:'bladeGuard'}],
   rush:[{at:30,types:['rhinoBeetle']},{at:75,types:['bikeRaider','hornet']},{at:130,types:['crimsonAce']}]},
  midgame:{from:660,bossDensity:.8,quietDensity:.8},
@@ -176,6 +177,18 @@ function bombPacketMinimum(time){return time<config.insects.from?3:4;}
 const methods={
  isRoomCampaign(){return this.mode==='pve'&&(this.world?.id==='livingroom'||this.mapId==='livingroom');},
  isRoomAssault(){return this.roomFinalAssault===true&&this.isRoomCampaign();},
+ isSoloAssaultRotation(){
+  return this.isRoomAssault()&&!!this.roomCampaign?.rotation&&!this.roomCampaign.endless&&!this.coop&&this.usesBasicCombatRules();
+ },
+ roomKillRewards(target,gold,xp){
+  const rush=this.roomFever()?config.assault.rewardMultiplier:1;
+  const rules=config.assault.waveRewards;
+  if(target.roomWave&&!target.boss&&!target.rareSupplyGuard&&!target.roadCaptain&&target.type!=='assassin'&&this.time>=rules.from&&this.isSoloAssaultRotation()){
+   const blend=clamp((this.time-rules.from)/(rules.fullAt-rules.from),0,1);
+   return {gold:Math.round(gold*(rush+(rules.gold-rush)*blend)),xp:xp*(rush+(rules.xp-rush)*blend)};
+  }
+  return {gold:gold*(target.type==='assassin'?1:rush),xp:xp*rush};
+ },
  roomPortalAlive(){return this.bases[1].hp>0;},
  roomPortalDestroyed(){if(this.isRoomAssault()){this.startRoomAssault();return;}const s=this.roomCampaign;if(s.portalRewarded)return;s.portalRewarded=true;s.portalDestroyedAt=this.time;this.cash[0]+=300;this.gainXP(300);this.awardGold(100);this.bossState.rewards++;this.notify('toast','최전방 포탈 폐쇄 · +300 전투 골드 / +300 XP / +100 영구 골드 / 강화 보상 · 증원 감소');},
 
