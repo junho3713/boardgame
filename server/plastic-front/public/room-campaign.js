@@ -34,6 +34,7 @@ const config={rotation,version:116,duration:1200,enemyLuckyInterval:5,recoverySe
  bossRush:{from:960,extraBosses:{crimsonAce:{type:'crimsonAce',name:'진홍 전차 에이스',pattern:'rearBarrage'}},pairs:[{at:960,types:['stagBeetle','bayonetCaptain']},{at:1020,types:['bladeGuard','rhinoBeetle']},{at:1080,types:['bikeRaider','hornet']},{at:1140,types:['crimsonAce','stagBeetle']}],troops:{boss:{openCount:3,closedCount:2,openInterval:3.6,closedInterval:4.2,cap:28},between:{openCount:5,closedCount:4,openInterval:3,closedInterval:3.6,cap:36}}},
  assault:{overloadAt:720,duration:180,openingBossHpScale:.8,rewardMultiplier:1.6,cap:64,batch:12,interval:2.6,
   waveRewards:{from:480,fullAt:540,gold:.45,xp:.65},
+  vanguard:{from:480,fullAt:600,hp:3,speed:1.45,types:['ant','soldierAnt','bayonet','bladeGuard','beetle','bruteBeetle','stagBeetle','rhinoBeetle']},
   opening:[{at:180,type:'stagBeetle'},{at:330,type:'bayonetCaptain'},{at:480,type:'bladeGuard'}],
   rush:[{at:30,types:['rhinoBeetle']},{at:75,types:['bikeRaider','hornet']},{at:130,types:['crimsonAce']}]},
  midgame:{from:660,bossDensity:.8,quietDensity:.8},
@@ -528,6 +529,13 @@ const methods={
   const interval=type==='bombBug'?config.insects.bombSpawn.cooldown:config.insects.intervals[type];
   if(interval){const next=this.roomCampaign.insectNext??={};next[type]=this.time+interval;}
   u.roomEntrySide=p.entrySide;u.assault=true;u.roomWave=true;this.stampEvolutionWave(u);
+  const vanguard=config.assault.vanguard;
+  if(this.time>vanguard.from&&vanguard.types.includes(type)&&this.isSoloAssaultRotation()){
+   const progress=Math.min(1,(this.time-vanguard.from)/(vanguard.fullAt-vanguard.from));
+   u.vanguardHpScale=1+(vanguard.hp-1)*progress;
+   u.vanguardSpeedScale=1+(vanguard.speed-1)*progress;
+   u.hp=u.maxHp=this.stats(u).hp;
+  }
   if(opening&&type==='bombBug'){u.openingBombBug=true;u.hp=u.maxHp=this.stats(u).hp;}
   if(type==='blizzardMage')Object.assign(u,{mobileMage:true,activeStage:1,cooldown:1.2});
   return u;

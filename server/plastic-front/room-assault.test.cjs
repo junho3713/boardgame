@@ -41,6 +41,61 @@ function checkRewards(actual,gold,xp,profileGold){
  assert.equal(actual[2],profileGold);
 }
 
+function waveAt(game,type,time){
+ game.time=time;
+ game.units=[game.commander(0)];
+ const unit=game.spawnRoomEnemy(type,null,{x:1200,y:6900,entrySide:1});
+ assert.ok(unit,`failed to spawn ${type} at ${time}`);
+ return unit;
+}
+function checkVanguard(game,unit,hpScale,speedScale){
+ const ordinary=game.stats({...unit,vanguardHpScale:undefined,vanguardSpeedScale:undefined});
+ const {hp,speed,...other}=game.stats(unit);
+ assert.ok(Math.abs(hp-ordinary.hp*hpScale)<1e-7);
+ assert.ok(Math.abs(speed-ordinary.speed*speedScale)<1e-7);
+ assert.deepEqual({...other,hp:ordinary.hp,speed:ordinary.speed},ordinary);
+ assert.equal(unit.maxHp,hp);
+}
+test('new solo ground melee waves gradually gain HP and movement without increasing other stats',()=>{
+ for(const [time,hp,speed] of [[479,1,1],[480,1,1],[540,2,1.225],[600,3,1.45],[750,3,1.45]]){
+  const game=liveAssault();
+  for(const type of ['ant','soldierAnt','bayonet','bladeGuard','beetle','bruteBeetle','stagBeetle','rhinoBeetle']){
+   const unit=waveAt(game,type,time);
+   checkVanguard(game,unit,hp,speed);
+   assert.equal(unit.hp,unit.maxHp);
+  }
+ }
+ const game=liveAssault();const maxed=Object.fromEntries(Object.entries(PERMANENT).map(([key,rule])=>[key,rule.max]));
+ const high=liveAssault(new FrontProfile({upgrades:maxed}));
+ assert.deepEqual(high.stats(waveAt(high,'bayonet',600)),game.stats(waveAt(game,'bayonet',600)));
+ for(const type of ['bombBug','rifle','acidBeetle','honeybee','blizzardMage','assassin']){
+  checkVanguard(game,waveAt(game,type,750),1,1);
+ }
+ const endless=liveAssault();endless.roomCampaign.endless=true;
+ for(const other of [endless,fresh(),liveAssault(new FrontAutoProfile()),liveAssault(undefined,{captainStackHpMode:true}),
+  liveAssault(undefined,{map:'livingroom-star'}),new CoopGame({},{realtimeSummons:true})]){
+  checkVanguard(other,waveAt(other,'ant',600),1,1);
+ }
+});
+test('wounded and pre-patch melee retain their original HP and speed across time and restore',()=>{
+ const game=liveAssault(),spawned=waveAt(game,'bayonet',540);
+ const old=game.addUnit(2,'bayonet',1300,6900,true);old.roomWave=true;
+ const guard=game.addUnit(2,'bayonet',1300,6800,true);guard.rareSupplyGuard=true;
+ game.spawnRoomAssaultBoss('stagBeetle',null,0);
+ const boss=game.units.find(u=>u.boss);
+ const units=[spawned,old,guard,boss];
+ for(const u of units)u.hp=u.maxHp*.45;
+ const before=units.map(u=>({id:u.id,hp:u.hp,max:u.maxHp,speed:game.stats(u).speed}));
+ game.time=760;
+ const restored=unpack(liveAssault(),pack(game));
+ for(const {id,hp,max,speed} of before){
+  const u=restored.units.find(v=>v.id===id);
+  assert.equal(restored.stats(u).speed,speed);assert.equal(u.maxHp,max);assert.equal(u.hp,hp);
+ }
+ assert.equal(spawned.vanguardHpScale,2);
+ assert.ok([old,guard,boss].every(u=>u.vanguardHpScale===undefined));
+});
+
 test('rotation wave kill rewards taper from 8 to 9 minutes and stay reduced after the rush',()=>{
  const game=liveAssault();
  for(const [time,gold,xp] of [[479.95,5,7],[480,5,7],[510,4,7*.825],[540,2,7*.65]]){
