@@ -3,8 +3,8 @@ const {test}=require('node:test'),a=require('node:assert/strict');
 const {FrontGame}=require('./public/engine.js'),{CoopGame}=require('./public/coop-engine.js');
 const {pack,unpack}=require('./public/autoplay.js');
 const near=(actual,expected)=>a.ok(Math.abs(actual-expected)<1e-8,`${actual} != ${expected}`);
-function scene(coop=false){
- const g=coop?new CoopGame():new FrontGame({},undefined,{map:'livingroom-star'});
+function scene(coop=false,settings={}){
+ const g=coop?new CoopGame({},settings):new FrontGame({},undefined,{map:'livingroom-star',...settings});
  g.units=g.units.filter(u=>u.type==='leader');
  g.obstacles=[];g.defenses=[];g.structures=[];g.buildings=[];g.pickups=[];g.effects=[];
  g.visible=g.lineClear=()=>true;g.defenseFactor=()=>1;g.time=30;
@@ -104,6 +104,42 @@ test('energy coating uses health ratios, star strength and same-owner recipients
  const patient=troops[3];near(patient.droneShield.hp,patient.maxHp*.34);near(drone.droneScan.vulnerability,.35);
  g.damage(patient,patient.droneShield.hp,enemy);a.ok(pushed.some(([from,to])=>from===patient.id&&to===enemy.id));
  const n=pushed.length;g.time=52;g.damage(troops[0],1,enemy);a.equal(pushed.length,n);
+});
+
+test('late assault shield hits delay all drones for that recipient until four seconds after the last absorption',()=>{
+ const g=scene(false,{map:'livingroom-assault'}),leader=g.commander(0);
+ const patient=spawn(g,0,'rifle',-5,2),first=spawn(g,0,'drone',30,-25),second=spawn(g,0,'multiDrone',50,-10);
+ const ant=spawn(g,2,'ant',5,10);
+ g.time=480;tick(g,first);
+ const full=patient.droneShield.hp,health=patient.hp;
+ g.damage(patient,10,ant);
+ near(patient.droneShield.hp,full-10);near(patient.droneShieldRechargeAt,484);
+ g.time=482;tick(g,second);
+ near(patient.droneShield.hp,full-10);near(patient.droneShield.until,486);
+ near(leader.droneShield.until,488);a.equal(leader.droneShieldRechargeAt,undefined);
+ g.time=484;g.damage(patient,full,ant);
+ a.equal(patient.droneShield,undefined);near(patient.hp,health-10);near(patient.droneShieldRechargeAt,488);
+ const restored=unpack(scene(false,{map:'livingroom-assault'}),pack(g));
+ const saved=restored.units.find(u=>u.id===patient.id),savedFirst=restored.units.find(u=>u.id===first.id);
+ near(saved.droneShieldRechargeAt,488);
+ restored.time=487.999;tick(restored,spawn(restored,0,'drone',60,0));
+ a.equal(saved.droneShield,undefined);
+ restored.time=488;tick(restored,savedFirst);
+ near(saved.droneShield.hp,full);near(saved.droneShield.until,494);near(savedFirst.nextDroneShieldAt,496);
+});
+
+test('shield recharge pressure starts on absorption at eight minutes and only in normal solo assault',()=>{
+ const g=scene(false,{map:'livingroom-assault'}),leader=g.commander(0);
+ const shield={hp:40,maxHp:40,until:490};
+ leader.droneShield={...shield};
+ g.time=479.999;near(g.absorbDroneShield(leader,1),0);a.equal(leader.droneShieldRechargeAt,undefined);
+ g.time=480;near(g.absorbDroneShield(leader,0),0);a.equal(leader.droneShieldRechargeAt,undefined);
+ leader.droneShield.until=480;near(g.absorbDroneShield(leader,8),8);a.equal(leader.droneShieldRechargeAt,undefined);
+ for(const other of [scene(),scene(false,{map:'livingroom-assault',captainStackHpMode:true}),scene(true)]){
+  const c=other.commander(0);c.droneShield={...shield};other.time=480;
+  near(other.absorbDroneShield(c,5),0);near(c.droneShield.hp,35);
+  a.equal(c.droneShieldRechargeAt,undefined);
+ }
 });
 
 test('air pickup collects the drone owner’s boss and ordinary crystals and ignores strategic drops',()=>{

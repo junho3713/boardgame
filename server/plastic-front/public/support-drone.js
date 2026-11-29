@@ -2,7 +2,7 @@
 (function(root){'use strict';
 const rules={
  search:{period:6,duration:3.5,radius:[76,112],vulnerability:[.25,.35]},
- shield:{period:8,duration:6,allies:[2,3,5],strength:[.22,.28,.34],knockbackRadius:70},
+ shield:{period:8,duration:6,allies:[2,3,5],strength:[.22,.28,.34],knockbackRadius:70,rechargePressureAt:480,rechargeDelay:4},
  collection:{range:[260,420],speed:[1,1.45],sweepRadius:105,flightBoost:1.2,
   stealthDuration:2.8,minStealth:.28,recovery:1.6,pulsePeriod:10,pulseRadius:160},
  flight:{rearDistance:114,rearSweep:56,escapeStep:170,escapeSpeed:1.2,preferredLeash:220}
@@ -115,6 +115,8 @@ function install({FrontGame}){
   const shield=target.droneShield;
   if(this.time>=shield.until){delete target.droneShield;return damage;}
   const remainder=this.absorbShieldDamage(shield,damage);
+  if(remainder<damage&&this.time>=rules.shield.rechargePressureAt&&this.isSoloAssaultRotation())
+   target.droneShieldRechargeAt=this.time+rules.shield.rechargeDelay;
   if(shield.hp<=1e-8){
    delete target.droneShield;
    fieldEffect(this,'droneShieldBreak',target,shield.evolved?rules.shield.knockbackRadius:24,.38);
@@ -133,6 +135,7 @@ function install({FrontGame}){
   allies.sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp||distance(a,leader)-distance(b,leader)||a.id-b.id);
   const recipients=game.captainStackHpMode?game.captainStack(leader).slice(0,1):[leader,...allies.slice(0,count)];
   for(const ally of recipients){
+   if(game.time<(ally.droneShieldRechargeAt??0)&&game.isSoloAssaultRotation())continue;
    const hp=ally.maxHp*rules.shield.strength[rank]*power*(evolved&&drone.type==='multiDrone'?1.3:1)*(game.captainStackHpMode?game.captainStackRules.droneShield:1),previous=ally.droneShield;
    if(previous?.until>game.time&&previous.hp>hp)continue;
    ally.droneShield={hp,maxHp:hp,until:game.time+rules.shield.duration,evolved:evolved||!!(previous?.until>game.time&&previous.evolved)};
