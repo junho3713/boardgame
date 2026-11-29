@@ -1,5 +1,7 @@
 # 플라스틱 프론트
 
+최신 변경과 전체 이력은 [게임 패치노트](https://junho3713.github.io/boardgame/server/plastic-front/public/patch-notes.html)와 [텍스트 원문](public/patch-notes.txt)에서 확인할 수 있습니다.
+
 ## 전장 정리 (2026-11-27)
 
 방바닥과 거실 도트의 전용 코드와 에셋을 삭제했습니다. 이전 링크는 거실 · 최후의 총공세로 연결됩니다.
