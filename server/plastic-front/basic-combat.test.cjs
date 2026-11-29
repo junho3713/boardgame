@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {FrontGame,TYPES}=require('./public/engine.js');
+const {FrontGame,TYPES,multiplier}=require('./public/engine.js');
 const {CoopGame}=require('./public/coop-engine.js');
 const {pack,unpack}=require('./public/autoplay.js');
 
@@ -45,10 +45,64 @@ test('melee targets a nearer soldier while ranged fire and locked sniper aim tra
  for(const [i,enemy] of [melee,rifle,sniper].entries())Object.assign(enemy,{x:1594+i*55,y:6000});
  for(const enemy of [melee,rifle,sniper])enemy.cooldown=0;
  const before=unit.hp;game.updateBattleUnits(.05,game.bases[1]);
- assert.ok(unit.hp<before);assert.ok(game.shots.some(shot=>shot.source===rifle&&shot.target===captain));
+ assert.ok(unit.hp<before);
+ const shot=game.shots.find(shot=>shot.source===rifle);
+ assert.equal(shot.target,captain);
  assert.equal(sniper.sniperAim.target,captain);
  near(sniper.sniperAim.lockAt-game.time,.3);
  near(sniper.sniperAim.fireAt-sniper.sniperAim.lockAt,1);
+ const captainHp=captain.hp;
+ game.updateBattleProjectiles(.25,game.combatCandidates());
+ assert.ok(captain.hp<captainHp);
+});
+
+test('the enemy sniper can hit through front troops, but its locked line stays dodgeable',()=>{
+ for(const dodge of [false,true]){
+  const g=scene(),c=g.commander(0),tank=soldier(g,'tank'),rear=soldier(g),sniper=g.addUnit(2,'sniper',1200,6000,true);
+  g.lineClear=()=>true;
+  Object.assign(c,{x:1500,y:6000});Object.assign(tank,{x:1375,y:6000});Object.assign(rear,{x:1550,y:6000});
+  sniper.cooldown=0;const s=g.stats(sniper);
+  assert.ok(g.updateStackSniperAim(sniper,c,s));
+  g.time=sniper.sniperAim.lockAt;g.updateStackSniperAim(sniper,c,s);
+  if(dodge)c.y+=150;
+  g.time=sniper.sniperAim.fireAt;g.updateStackSniperAim(sniper,c,s);
+  const shot=g.shots[0],hp=tank.hp;
+  for(let i=0;i<30&&shot.life>0;i++){
+   g.time+=.02;g.updateBattleProjectiles(.02,g.combatCandidates());
+  }
+  near(hp-tank.hp,shot.damage*multiplier('sniper','tank')*g.defenseFactor(tank,sniper)*.2);
+  assert.equal(shot.grazedIds.filter(id=>id===tank.id).length,1);
+  assert.equal(c.hp===c.maxHp,dodge);
+  if(!dodge){assert.equal(shot.target,c);assert.equal(rear.hp,rear.maxHp);}
+ }
+});
+
+test('octopus foam can shove a troop without bursting early, and splashes each troop at most once',()=>{
+ const g=scene(),c=g.commander(0),tank=soldier(g,'tank'),octopus=g.addUnit(2,'bubbleOctopus',1200,6000,true);
+ g.lineClear=()=>true;
+ Object.assign(c,{x:1500,y:6000});Object.assign(tank,{x:1450,y:6000});
+ const damage=60,shot={x:1220,y:6000,angle:0,source:octopus,team:2,damage,remaining:445,startedAt:g.time};
+ g.foamShots=[shot];
+ for(let i=0;i<30&&g.foamShots.length;i++){g.time+=.05;g.updateFoamShots(.05);}
+ near(tank.maxHp-tank.hp,damage*g.defenseFactor(tank,octopus)*.2);
+ near(c.maxHp-c.hp,damage*g.defenseFactor(c,octopus));
+ assert.ok(tank.toyKnockback&&c.toyKnockback);
+ assert.equal(g.effects.filter(e=>e.kind==='bubbleFoamImpact').length,1);
+});
+
+test('a thrown shuriken passes the front troop and reaches the captain, with harmless clones',()=>{
+ for(const clone of [false,true]){
+  const g=scene(),c=g.commander(0),troop=soldier(g),ninja=g.addUnit(2,'assassin',1200,6000,true);
+  g.lineClear=()=>true;
+  Object.assign(c,{x:1500,y:6000});Object.assign(troop,{x:1375,y:6000});ninja.assassinClone=clone;
+  const star={source:ninja,x:1200,y:6000,angle:0,left:405,damage:60,launchAt:g.time};
+  g.roomCampaign.assassinStars=[star];
+  for(let i=0;i<30&&g.roomCampaign.assassinStars.length;i++){g.time+=.05;g.updateAssassinStars(.05);}
+  near(troop.maxHp-troop.hp,clone?0:60*g.defenseFactor(troop,ninja)*.1);
+  near(c.maxHp-c.hp,clone?0:60*g.defenseFactor(c,ninja));
+  assert.equal(star.grazedIds.filter(id=>id===troop.id).length,1);
+  if(clone)assert.equal(c.basicHitUntil,undefined);
+ }
 });
 
 test('a proxy is selected at random, refunds gear, and guards the recovered captain for 1.5 seconds',()=>{

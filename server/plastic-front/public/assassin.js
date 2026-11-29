@@ -54,17 +54,25 @@ function ringPoints(g,c){
  }
  return null;
 }
-function hitAlong(g,u,from,to,width){
+function hitAlong(g,u,from,to,width,star=null){
  const dx=to.x-from.x,dy=to.y-from.y,length=Math.hypot(dx,dy);
  if(!length)return null;
+ const unitX=dx/length,unitY=dy/length,grazes=star&&g.usesBasicCombatRules()?[]:null;
  let closest=null,first=Infinity;
  for(const t of g.units){
   if(t.team!==0||!g.canTarget(u,t))continue;
-  const along=((t.x-from.x)*dx+(t.y-from.y)*dy)/length;
-  const radius=g.collisionRadius(t)+width,side=Math.abs((t.x-from.x)*dy-(t.y-from.y)*dx)/length;
-  if(side>radius)continue;
-  const half=Math.sqrt(radius*radius-side*side),entry=Math.max(0,along-half);
-  if(along+half>=0&&entry<=length&&entry<first){closest=t;first=entry;}
+  const entry=g.projectileEntry(from,t,unitX,unitY,length,g.collisionRadius(t)+width);
+  if(entry>length)continue;
+  if(grazes&&t.type!=='leader'){
+   if(g.isSquadTroop(t)&&!star.grazedIds?.includes(t.id))grazes.push({target:t,entry});
+   continue;
+  }
+  if(entry<first){closest=t;first=entry;}
+ }
+ if(grazes)for(const {target,entry} of grazes){
+  if(entry>first)continue;
+  (star.grazedIds??=[]).push(target.id);
+  impact(g,u,target,star.damage);
  }
  return closest;
 }
@@ -185,7 +193,7 @@ function install({FrontGame}){
    if(this.time<star.launchAt)return true;
    const step=Math.min(star.left,rules.starSpeed*dt),to={x:star.x+Math.cos(star.angle)*step,y:star.y+Math.sin(star.angle)*step};
    if(!this.lineClear(star,to,2))return false;
-   const target=hitAlong(this,u,star,to,3);
+   const target=hitAlong(this,u,star,to,3,star);
    if(target){impact(this,u,target,star.damage);return false;}
    Object.assign(star,to);star.left-=step;return star.left>.01;
   });

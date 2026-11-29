@@ -755,22 +755,34 @@ class FrontGame{
   }
   this.shots.push(shot);return [shot];
  }
+ projectileEntry(from,target,dx,dy,range,radius){
+  const x=target.x-from.x,y=target.y-from.y,along=x*dx+y*dy,side=x*dy-y*dx;
+  if(along+radius<0||along-radius>range||Math.abs(side)>radius)return Infinity;
+  const halfChord=Math.sqrt(Math.max(0,radius*radius-side*side));
+  return along+halfChord<0?Infinity:Math.max(0,along-halfChord);
+ }
  advanceCommandShot(shot,dt,candidates){
   const dx=Math.cos(shot.commandAngle),dy=Math.sin(shot.commandAngle),step=Math.min(shot.travelLeft,shot.speed*dt);
+  const grazes=this.usesBasicCombatRules()&&shot.team!==0?[]:null;
   let hit=null,travel=step;
   for(const t of candidates){
    if(t.team===shot.team||t.hp<=0||t.hidden)continue;
-   const x=t.x-shot.x,y=t.y-shot.y,r=this.collisionRadius(t)-5;
-   const along=x*dx+y*dy,side=x*dy-y*dx;
-   if(along+r<0||along-r>travel||Math.abs(side)>r)continue;
-   const halfChord=Math.sqrt(Math.max(0,r*r-side*side));
-   if(along+halfChord<0)continue;
-   const entry=Math.max(0,along-halfChord);
-   if(entry<=travel&&!(t.base&&this.baseShielded())&&this.canTarget(shot.source,t)){travel=entry;hit=t;}
+   const entry=this.projectileEntry(shot,t,dx,dy,travel,this.collisionRadius(t)-5);
+   if(entry>travel||t.base&&this.baseShielded()||!this.canTarget(shot.source,t))continue;
+   if(grazes&&t.type!=='leader'){
+    if(this.isSquadTroop(t)&&!shot.grazedIds?.includes(t.id))grazes.push({target:t,entry});
+    continue;
+   }
+   travel=entry;hit=t;
   }
   const end={x:shot.x+dx*travel,y:shot.y+dy*travel};
   if(!this.lineClear(shot,end,0,{fireTeam:shot.team})){shot.life=0;return;}
   shot.x=end.x;shot.y=end.y;shot.travelLeft-=travel;
+  if(grazes)for(const {target,entry} of grazes){
+   if(entry>travel)continue;
+   (shot.grazedIds??=[]).push(target.id);
+   this.impact({...shot,target,splash:0,critical:false});
+  }
   if(hit){shot.target=hit;this.impact(shot);shot.life=0;}
   else if(shot.travelLeft<=0)shot.life=0;
  }

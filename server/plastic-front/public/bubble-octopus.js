@@ -59,30 +59,42 @@ function vulnerable(game,t){
  return t.team===0&&t.hp>0&&!t.hidden&&t.type!=='toyDecoy'&&!game.isFlying(t)&&
   !game.commanderHitProtected(t)&&!(game.coop&&game.time<game.coopInvulnerable[t.coopOwner]);
 }
+function foamHit(game,shot,target){
+ game.damage(target,shot.damage,shot.source);
+ game.pushWithFoam(target,shot.angle,rules.push,.29);
+}
 function impact(game,shot,allies){
  for(const t of allies){
-  if(!vulnerable(game,t)||distance(t,shot)>rules.splashRadius+game.collisionRadius(t)-5||
+  if(shot.grazedIds?.includes(t.id)||!vulnerable(game,t)||distance(t,shot)>rules.splashRadius+game.collisionRadius(t)-5||
     !game.lineClear(shot,t,0,{fireTeam:shot.team}))continue;
-  game.damage(t,shot.damage,shot.source);
-  game.pushWithFoam(t,shot.angle,rules.push,.29);
+  foamHit(game,shot,t);
  }
  game.effects.push({kind:'bubbleFoamImpact',x:shot.x,y:shot.y,angle:shot.angle,
   radius:rules.splashRadius,team:shot.team,at:game.time,t:.45,max:.45});
 }
 function advanceShot(game,shot,dt,allies){
  const dx=Math.cos(shot.angle),dy=Math.sin(shot.angle);
+ const grazes=game.usesBasicCombatRules()&&shot.team!==0?[]:null;
  let travel=Math.min(shot.remaining,rules.speed*dt),hit=false;
  for(const t of allies){
   if(!vulnerable(game,t))continue;
-  const x=t.x-shot.x,y=t.y-shot.y,along=x*dx+y*dy,side=x*dy-y*dx;
   const radius=rules.shotRadius+game.collisionRadius(t)-5;
-  if(Math.abs(side)>radius||along+radius<0||along-radius>travel)continue;
-  const half=Math.sqrt(Math.max(0,radius*radius-side*side)),entry=Math.max(0,along-half);
-  if(along+half>=0&&entry<=travel){travel=entry;hit=true;}
+  const entry=game.projectileEntry(shot,t,dx,dy,travel,radius);
+  if(entry>travel)continue;
+  if(grazes&&t.type!=='leader'){
+   if(game.isSquadTroop(t)&&!shot.grazedIds?.includes(t.id))grazes.push({target:t,entry});
+   continue;
+  }
+  travel=entry;hit=true;
  }
  const end={x:shot.x+dx*travel,y:shot.y+dy*travel};
  if(!game.lineClear(shot,end,0,{fireTeam:shot.team}))return false;
  shot.x=end.x;shot.y=end.y;shot.remaining-=travel;
+ if(grazes)for(const {target,entry} of grazes){
+  if(entry>travel)continue;
+  (shot.grazedIds??=[]).push(target.id);
+  foamHit(game,shot,target);
+ }
  if(hit)impact(game,shot,allies);
  return !hit&&shot.remaining>.01;
 }
