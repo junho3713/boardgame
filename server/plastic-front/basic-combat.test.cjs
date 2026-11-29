@@ -56,6 +56,44 @@ test('fully shielded hits, i-frames, and a ninja clone projectile do not wound t
  g.time+=.26;putStar(boss);assert.ok(c.hp<hp);near(g.healingMultiplier(c),.5);
 });
 
+test('a fully absorbed rifle bullet cannot cancel an overlapping boss slash; an HP wound or revival still can',()=>{
+ for(const [shield,reviving,bulletLoss,slashLoss] of [[30,false,0,90],[20,false,0,100],[5,false,15,0],[0,false,20,0],[30,true,0,0]]){
+  const g=scene(),c=g.commander(0);g.time=240;
+  g.spawnRoomAssaultBoss('bladeGuard',null,0);
+  const boss=g.units.find(u=>u.rotationSlot===0);
+  Object.assign(boss,{x:c.x-150,y:c.y,cooldown:0});
+  const rifle=g.addUnit(2,'rifle',c.x-30,c.y,true);
+  Object.assign(rifle,{x:c.x-30,y:c.y});
+  g.updateBossPattern(boss,.05);
+  assert.equal(boss.bayonetAttack.target,c);
+  const hitAt=boss.bossAction.hitAt;
+  g.time=hitAt-.05;
+  if(shield)c.droneShield={hp:shield,maxHp:shield,until:g.time+6};
+  if(reviving)c.reviveProtectionUntil=hitAt+1;
+  const before=c.hp;
+  g.fireUnitProjectiles(rifle,c,{damage:20,critical:false});
+  g.updateBattleProjectiles(.05,g.combatCandidates());
+  near(before-c.hp,bulletLoss);
+  assert.equal(g.time<(c.basicHitUntil??0),bulletLoss>0);
+  const beforeSlash=c.hp;g.time=hitAt;g.updateBossPattern(boss,.05);
+  near(beforeSlash-c.hp,slashLoss);
+  near(c.droneShield?.hp??0,reviving?shield:0);
+ }
+});
+
+test('squad shields and commander stack shields do not grant the normal captain hit window',()=>{
+ for(const stack of [false,true]){
+  const g=scene({stack}),c=g.commander(0),troop=soldier(g);
+  troop.droneShield={hp:1,maxHp:1,until:g.time+6};
+  const target=stack?c:troop,start=troop.hp;
+  g.damage(target,10,ant);
+  const after=troop.hp;
+  assert.ok(after<start);assert.equal(c.basicHitUntil,undefined);assert.equal(troop.basicHitUntil,undefined);
+  g.damage(target,10,ant);
+  assert.ok(troop.hp<after);assert.equal(c.hp,c.maxHp);
+ }
+});
+
 test('boss recovery penalty is limited to the captain in regular solo rotation assault',()=>{
  const source={team:2,type:'kraken',boss:true,rotationSlot:2};
  const g=scene(),c=g.commander(0),ally=soldier(g);

@@ -38,3 +38,60 @@ test('the blade boss aims a 220-range slash at the captain with a 0.7-second war
  const rules=patterns.wideSlash,base=g.stats({...boss,bossPattern:null}).damage;a.equal(rules.range,220);a.equal(rules.windup,.7);a.ok(Math.abs(g.stats(boss).damage-base*2)<1e-7);
  captain.x=1700;g.updateBossSlash(boss,rules);a.equal(boss.bayonetAttack.target,captain);const hp=t.hp;g.time=.699;g.updateBossSlash(boss,rules);a.equal(t.hp,hp);g.time=.7;g.updateBossSlash(boss,rules);a.ok(t.hp<hp);
 });
+test('rotation sword hits use the higher of the doubled slot and a captain HP floor, before armor and shields',()=>{
+ const near=(actual,expected)=>a.ok(Math.abs(actual-expected)<1e-7,`${actual} vs ${expected}`);
+ for(const [slot,level,preview] of [[0,14,false],[1,27,false],[0,14,true],[1,27,true],[1,1,false]]){
+  const g=game('livingroom-assault'),captain=g.addUnit(0,'leader',1500,6000);
+  g.level=level;g.abilities.defense=3;g.refreshCommanderHealth();
+  g.time=[240,360][slot]-(preview?60:0);
+  g.spawnRoomAssaultBoss('bladeGuard',null,slot,preview);
+  const boss=g.activeBoss();Object.assign(boss,{x:1350,y:6000,cooldown:0});
+  const angle=patterns.wideSlash.arc/2;
+  const troopAt=delta=>g.addUnit(0,'rifle',boss.x+155*Math.cos(angle+delta),boss.y+155*Math.sin(angle+delta));
+  const inside=troopAt(-.02),outside=troopAt(.02);
+  const initialHp=captain.hp,base=[48,64][slot]*2*(preview?.3:1);
+  const damage=Math.max(base,captain.maxHp*.25*(preview?.3:1))*g.defenseFactor(captain,boss);
+  captain.droneShield={hp:15,maxHp:15,until:g.time+100};
+  g.updateBossPattern(boss,.01);a.equal(boss.bayonetAttack.target,captain);
+  const impactAt=boss.bossAction.hitAt;g.time=impactAt-.001;
+  g.updateBossPattern(boss,.01);a.equal(captain.hp,initialHp);a.equal(captain.droneShield.hp,15);
+  g.time=impactAt;g.updateBossPattern(boss,.01);
+  near(initialHp-captain.hp,damage-15);
+  near(inside.maxHp-inside.hp,base*.1*g.defenseFactor(inside,boss));a.equal(outside.hp,outside.maxHp);
+  const after=captain.hp;g.time+=.3;g.updateBossPattern(boss,.01);near(captain.hp,after);
+ }
+});
+test('leaving the marked cone or absorbing the entire blow prevents captain HP loss',()=>{
+ for(const dodge of [true,false]){
+  const g=game('livingroom-assault'),captain=g.addUnit(0,'leader',1500,6000);g.time=240;
+  g.spawnRoomAssaultBoss('bladeGuard',null,0);
+  const boss=g.activeBoss();Object.assign(boss,{x:1350,y:6000,cooldown:0});
+  captain.droneShield={hp:500,maxHp:500,until:g.time+5};const hp=captain.hp;
+  g.updateBossPattern(boss,.01);if(dodge)captain.x=boss.x-150;
+  g.time=boss.bossAction.hitAt;g.updateBossPattern(boss,.01);
+  a.equal(captain.hp,hp);
+  a.equal(captain.droneShield.hp,dodge?500:500-Math.max(96,captain.maxHp*.25)*g.defenseFactor(captain,boss));
+ }
+});
+test('legacy and co-op blade bosses apply the floor per captain without doubling their existing skill power',()=>{
+ const g=new CoopGame();g.start();g.time=360;g.obstacles=[];g.buildings=[];
+ const captains=g.units.filter(u=>u.type==='leader'&&u.team===0);
+ Object.assign(captains[0],{x:1500,y:6000,hp:300,maxHp:300});
+ Object.assign(captains[1],{x:1510,y:6000,hp:1800,maxHp:1800});
+ const boss=g.addUnit(2,'bladeGuard',1350,6000);
+ Object.assign(boss,{boss:true,bossPattern:'wideSlash',cooldown:0});
+ const power=g.stats(boss).damage;a.ok(power>75&&power<450);
+ a.ok(Math.abs(power-2*g.stats({...boss,bossPattern:null}).damage)<1e-7);
+ g.updateBossPattern(boss,.01);g.time=boss.bossAction.hitAt;g.updateBossPattern(boss,.01);
+ for(const c of captains)a.ok(Math.abs(c.maxHp-c.hp-Math.max(power,c.maxHp*.25)*g.defenseFactor(c,boss))<1e-7);
+});
+test('stack and idle sword bosses keep their original damage',()=>{
+ for(const mode of ['stack','idle']){
+  const g=game('livingroom-assault'),captain=g.addUnit(0,'leader',1500,6000);g.time=240;
+  if(mode==='stack')g.captainStackHpMode=true;else g.profile.mode='idle';
+  captain.hp=captain.maxHp=2500;g.spawnRoomAssaultBoss('bladeGuard',null,0);
+  const boss=g.activeBoss();Object.assign(boss,{x:1350,y:6000,cooldown:0});
+  g.updateBossPattern(boss,.01);g.time=boss.bossAction.hitAt;g.updateBossPattern(boss,.01);
+  a.ok(Math.abs(captain.maxHp-captain.hp-48*(mode==='stack'?2:1)*g.defenseFactor(captain,boss))<1e-7);
+ }
+});

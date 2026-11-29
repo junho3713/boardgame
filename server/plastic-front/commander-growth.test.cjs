@@ -19,3 +19,51 @@ test('cooperative level growth and save migration remain independent for both ow
  const restored=unpack(new CoopGame(),JSON.parse(JSON.stringify(pack(g))));
  for(const owner of [0,1])restored.withOwner(owner,()=>{const c=restored.commander(0),s=restored.stats(c);near(c.maxHp,s.hp);near(s.hp,400*(owner?1.4:1));near(s.defense,owner?12:0);});
 });
+test('basic captains inherit ten percent troop HP growth while combat keeps its thirty percent share',()=>{
+ for(const appearance of ['sarge','shino','shion']){
+  const g=new FrontGame();g.setCommander(appearance);
+  const c=g.commander(0),base=g.stats(c);
+  g.level=56;g.abilities.health=5;
+  for(const t of g.upgradeRoster().slice(0,7))g.tech[0][t]=5;
+  const stats=g.stats(c);near(stats.hp,1804.8);near(stats.defense,30);
+  near(stats.damage,base.damage*(1+.18*28*.3));near(stats.rate,base.rate/(1+.09*28*.3));
+  const troop=g.stats({team:0,type:'rifle'});
+  g.captainStackHpMode=true;const stack=g.stats(c);near(stack.hp,3014.4);
+  near(stack.damage,stats.damage);near(stack.rate,stats.rate);near(troop.damage,g.stats({team:0,type:'rifle'}).damage);
+  g.captainStackHpMode=false;g.profile.mode='idle';near(g.stats(c).hp,3014.4);
+  g.profile.mode='manual';g.mode='duel';near(g.stats(c).hp,3014.4);
+ }
+ const flame=new FrontGame();flame.setCommander('blaze');
+ const captain=flame.commander(0),start=flame.stats(captain);
+ flame.tech[0].rocket=5;flame.tech[0].machinegun=5;flame.tech[0].medic=5;
+ near(flame.stats(captain).hp,start.hp*(1+.18*8*.5));
+});
+test('older saves rescale wounded or fallen captains with their active shields only once',()=>{
+ for(const version of [71,72])for(const fraction of [0,.42]){
+  const g=new FrontGame();g.start();
+  g.level=56;g.abilities.health=5;
+  for(const t of g.upgradeRoster().slice(0,7))g.tech[0][t]=5;
+  const c=g.commander(0);
+  c.maxHp=3014.4;c.hp=c.maxHp*fraction;c.droneShield={hp:c.maxHp*.03,maxHp:c.maxHp*.1,until:150};
+  g.balanceVersion=version;
+  let restored=unpack(new FrontGame(),JSON.parse(JSON.stringify(pack(g))));
+  for(let pass=0;pass<2;pass++){
+   const leader=restored.commander(0);near(leader.maxHp,1804.8);near(leader.hp,1804.8*fraction);
+   near(leader.droneShield.hp,1804.8*.03);near(leader.droneShield.maxHp,1804.8*.1);near(leader.droneShield.until,150);
+   restored=unpack(new FrontGame(),JSON.parse(JSON.stringify(pack(restored))));
+  }
+ }
+});
+test('normal co-op captains retain their own ranks, injuries and shield ratios when resuming',()=>{
+ const g=new CoopGame();g.start();g.balanceVersion=72;
+ for(const owner of [0,1])g.withOwner(owner,()=>{
+  const c=g.commander(0),ranks=owner?4:1;g.tech[0].rifle=1+ranks;
+  c.maxHp=400*(1+.18*ranks*.3);c.hp=c.maxHp*.7;
+  c.droneShield={hp:c.maxHp*.04,maxHp:c.maxHp*.08,until:140};
+ });
+ const restored=unpack(new CoopGame(),JSON.parse(JSON.stringify(pack(g))));
+ for(const owner of [0,1])restored.withOwner(owner,()=>{
+  const c=restored.commander(0),hp=400*(1+.18*(owner?4:1)*.1);
+  near(c.maxHp,hp);near(c.hp,hp*.7);near(c.droneShield.hp,hp*.04);near(c.droneShield.maxHp,hp*.08);
+ });
+});

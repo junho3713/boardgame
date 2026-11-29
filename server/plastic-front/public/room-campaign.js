@@ -806,7 +806,17 @@ const methods={
  },
  updateBossSlash(u,p){
   const a=u.bossAction;if(a){if(this.time<a.hitAt)return true;u.bossAction=null;u.bayonetAttack=null;u.bayonetThrustUntil=this.time+.2;u.bayonetRecoverUntil=this.time+.4;
-   for(const t of [...this.alive(0),...this.units.filter(t=>t.type==='toyDecoy'&&t.hp>0),...this.buildings.filter(b=>b.hp>0)]){const angle=Math.atan2(t.y-u.y,t.x-u.x),delta=Math.abs(Math.atan2(Math.sin(angle-a.angle),Math.cos(angle-a.angle)));if(this.canTarget(u,t)&&this.targetDistance(u,t)<=p.range&&delta<=p.arc/2&&this.lineClear(u,t,0,{fireTeam:u.team}))this.damage(t,this.attackRoll(u).damage,u);}
+   const basic=this.usesBasicCombatRules();
+   const slotted=basic&&u.rotationSlot!=null&&Number.isFinite(u.slotDamage);
+   const targets=[...this.alive(0),...this.units.filter(t=>t.type==='toyDecoy'&&t.hp>0),...this.buildings.filter(b=>b.hp>0)];
+   for(const t of basic?new Set(targets):targets){
+    const angle=Math.atan2(t.y-u.y,t.x-u.x),delta=Math.abs(Math.atan2(Math.sin(angle-a.angle),Math.cos(angle-a.angle)));
+    if(!this.canTarget(u,t)||this.targetDistance(u,t)>p.range||delta>p.arc/2||!this.lineClear(u,t,0,{fireTeam:u.team}))continue;
+    // Rotation slots store base power directly; unslotted bosses already include the slash multiplier in their roll.
+    let impact=slotted?u.slotDamage*p.damageMultiplier:this.attackRoll(u).damage;
+    if(basic&&t.team===0&&t.type==='leader')impact=Math.max(impact,t.maxHp*.25*(u.miniBoss?config.miniBoss.damage:1));
+    this.damage(t,impact,u,'pattern');
+   }
    this.effects.push({kind:'bladeSlash',x:u.x,y:u.y,angle:a.angle,range:p.range,t:.3,max:.3,team:u.team});this.notify('fire',u);return true;
   }
   if(this.time<(u.bayonetRecoverUntil||0))return true;

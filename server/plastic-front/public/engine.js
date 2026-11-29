@@ -4,7 +4,8 @@
 const BATTLE_SYSTEMS=typeof module!=='undefined'&&module.exports?require('./battle-systems.js'):root.FrontBattleSystems;
 const SWORD={damage:80,rate:1,range:135,arc:110*Math.PI/180,windup:.14,recovery:.42,targets:3,finisherRange:180,finisherArc:150*Math.PI/180,finisherTargets:6,finisherDamage:2,ultimateRange:170,ultimateInterval:.5,ultimateDamage:2};
 const FLAME={damage:14.4,rate:.12,range:250,arc:50*Math.PI/180,armor:.65,ultimateRange:420,ultimateArc:70*Math.PI/180,ultimateDamage:2};
-const BALANCE_VERSION=72;
+const BALANCE_VERSION=73;
+const COMMANDER_TROOP_SHARE={combat:.3,basicHealth:.1};
 const PIRATE_REINFORCEMENT={from:360,interval:55,roomFrom:270,roomUntil:720,roomInterval:30,cap:2};
 const OCTOPUS_REINFORCEMENT={from:270,interval:65};
 const ROOM_ANT_HEALTH={scale:.5,restoreFrom:180,restoreAt:240};
@@ -283,6 +284,16 @@ class FrontGame{
  }
  upgradeBalance(){
   if(this.balanceVersion===BALANCE_VERSION)return false;
+  // Older normal captains inherited the full combat share for HP. Preserve both injury and shield charge.
+  if(this.usesBasicCombatRules())for(const c of this.units){
+   if(c.team!==0||c.type!=='leader'||this.isFlameCommander(c))continue;
+   const maxHp=this.stats(c).hp;
+   if(!(maxHp<c.maxHp))continue;
+   const ratio=maxHp/c.maxHp;
+   c.hp=clamp(c.hp*ratio,0,maxHp);c.maxHp=maxHp;
+   if(c.droneShield){c.droneShield.hp*=ratio;c.droneShield.maxHp*=ratio;}
+  }
+  if(this.balanceVersion===72){this.balanceVersion=BALANCE_VERSION;return true;}
   // A saved operation keeps its HP percentages and casualties, not obsolete maxima.
   for(const u of this.units){if(!TYPES[u.type])continue;const alive=u.hp>0,ratio=alive?clamp(u.hp/Math.max(1,u.maxHp),0,1):0;u.maxHp=this.stats(u).hp;u.hp=alive?u.maxHp*ratio:0;}
   for(const b of this.buildings||[]){const kind=b.kind==='mortarPit'?'missileBase':b.kind,spec=this.buildingStats(kind,b.team);if(!spec)continue;const ratio=b.hp>0?clamp(b.hp/Math.max(1,b.maxHp),0,1):0;Object.assign(b,spec,{kind,maxHp:spec.hp,hp:spec.hp*ratio});}
@@ -560,7 +571,7 @@ class FrontGame{
  alive(team){return this.units.filter(u=>u.team===team&&u.hp>0&&!u.patrol);}
  commander(team){return this.units.find(u=>u.team===team&&u.type==='leader')||this.bases[team];}
  flameLevel(){return 1+(['machinegun','rocket'].reduce((n,t)=>n+Math.max(0,(this.tech[0][t]||1)-1),0))*.5;}
- commanderLevel(u){if(u?.team!==0||u.type!=='leader')return 1;return this.isFlameCommander(u)?this.flameLevel():1+this.upgradeRoster().reduce((n,t)=>n+Math.max(0,(this.tech[0][t]||1)-1),0)*.3;}
+ commanderLevel(u){if(u?.team!==0||u.type!=='leader')return 1;return this.isFlameCommander(u)?this.flameLevel():1+this.upgradeRoster().reduce((n,t)=>n+Math.max(0,(this.tech[0][t]||1)-1),0)*COMMANDER_TROOP_SHARE.combat;}
  rankCombat(u){
   const rank=(this.starExperiment||u?.summonedTwoStar)&&u?.team===0&&TROOP_TYPES.includes(u.type)?u.star:1;
   return STAR_COMBAT[rank===3?2:rank===2?1:0];
@@ -656,7 +667,9 @@ class FrontGame{
    this.summonSlots.includes(u.type)?Math.max(troopLevel,mercenaryLevel):mercenaryLevel;
   const level=ally&&u.type==='leader'?this.commanderLevel(u):TROOP_TYPES.includes(u.type)?summonLevel:1;
   // Each chassis contributes half the base HP. Weapons use the combat branch.
-  const healthLevel=merged?(troopLevel+Math.max(1,this.tech[0].drone||1))/2:level;
+  let healthLevel=merged?(troopLevel+Math.max(1,this.tech[0].drone||1))/2:level;
+  if(ally&&u.type==='leader'&&this.usesBasicCombatRules()&&!this.isFlameCommander(u))
+   healthLevel=1+(level-1)*COMMANDER_TROOP_SHARE.basicHealth/COMMANDER_TROOP_SHARE.combat;
   const mortarScale=ally&&u.type==='mortar'&&this.hasMiniSynergy('artillery',u.coopOwner)?1.15:1;
   const baseDamage=ally&&u.type==='mortar'?ALLIED_MORTAR_DAMAGE*mortarScale:merged&&e?TYPES.combatDrone.damage:b.damage;
   const enemyPower=(this.mode==='pve'&&u.team===1&&ROSTER.includes(u.type)?(u.type==='sniper'?.6:.85):1.25)*(!ally?this.enemyDamageScale(u):1);
@@ -857,12 +870,12 @@ class FrontGame{
   for(const u of this.units){
    if(u.team!==0||this.isSupportEntity?.(u))continue;
    const previous=u.maxHp;
-   if(u.type!=='leader'&&previous>0){
+   if(previous>0&&(!legacy||u.type!=='leader')){
     u.maxHp=this.stats(u).hp;
     u.hp=u.maxHp*clamp(u.hp/previous,0,1);
    }
-   if(legacy&&u.droneShield&&previous>0){
-    const factor=CAPTAIN_STACK.droneShield*u.maxHp/previous;
+   if(u.droneShield&&previous>0&&(legacy||u.type==='leader')){
+    const factor=(legacy?CAPTAIN_STACK.droneShield:1)*u.maxHp/previous;
     u.droneShield.hp*=factor;u.droneShield.maxHp*=factor;
    }
    if(legacy&&Number.isFinite(u.stackBreakAt)&&Number.isFinite(u.stackGuardUntil))
@@ -1391,7 +1404,7 @@ class FrontGame{
   if(target.droneShield&&incoming>0)incoming=this.absorbDroneShield(target,incoming);
   target.hp=Math.max(0,target.hp-incoming);
   const basicLeader=this.usesBasicCombatRules()&&target.team===0&&target.type==='leader';
-  if(basicLeader&&amount>0&&(source?.team===1||source?.team===2))target.basicHitUntil=this.time+BASIC_COMBAT.hitProtection;
+  if(basicLeader&&target.hp<previousHp&&(source?.team===1||source?.team===2))target.basicHitUntil=this.time+BASIC_COMBAT.hitProtection;
   if(basicLeader&&target.hp===0&&this.sacrificeForCaptain(target))return;
   let excess;
   if(stackLeader&&target!==stackLeader&&target.hp===0){

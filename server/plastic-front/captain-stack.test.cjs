@@ -111,16 +111,22 @@ test('troop capacity is rounded before star scaling; the commander, enemies and 
   for(const [i,cap] of caps.entries())assert.equal(add(stack,type,i+1).maxHp,cap);
   assert.equal(add(basic,type).maxHp,TYPES[type].hp);
  }
+ assert.equal(stack.commander(0).maxHp,basic.commander(0).maxHp);
  stack.tech[0].sniper=basic.tech[0].sniper=2;stack.abilities.health=basic.abilities.health=1;
  const normal=add(basic,'sniper').maxHp,ranked=add(stack,'sniper',2);
  assert.equal(ranked.maxHp,Math.round(Math.round(normal*.6)*2.2));
  for(const g of [stack,basic]){g.level=20;g.refreshCommanderHealth();}
- assert.equal(stack.commander(0).maxHp,basic.commander(0).maxHp);
+ const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-7,`${actual} vs ${expected}`);
+ const leader=basic.commander(0),basicHp=627.088,stackHp=649.264;
+ near(leader.maxHp,basicHp);near(stack.commander(0).maxHp,stackHp);
+ leader.hp=basicHp*.4;leader.droneShield={hp:basicHp*.05,maxHp:basicHp*.15,until:50};
  assert.equal(stack.stats({...ant}).hp,basic.stats({...ant}).hp);
  const toy={type:'toyTurtle',team:0};assert.equal(stack.stats(toy).hp,basic.stats(toy).hp);
  const initial=add(basic,'tank');initial.hp=initial.maxHp/2;
  basic.setCaptainStackHpMode(true);assert.equal(initial.hp,initial.maxHp/2);assert.equal(initial.maxHp,stack.stats(initial).hp);
+ near(leader.maxHp,stackHp);near(leader.hp,stackHp*.4);near(leader.droneShield.hp,stackHp*.05);near(leader.droneShield.maxHp,stackHp*.15);
  basic.setCaptainStackHpMode(false);assert.equal(initial.maxHp,basic.stats(initial).hp);
+ near(leader.maxHp,basicHp);near(leader.hp,basicHp*.4);near(leader.droneShield.hp,basicHp*.05);near(leader.droneShield.maxHp,basicHp*.15);assert.equal(leader.droneShield.until,50);
 });
 test('enemy hits scale at exactly four and eight minutes on troop and commander lines only',()=>{
  for(const [at,scale] of [[0,1.5],[239.999,1.5],[240,2],[479.999,2],[480,2.6],[1200,2.6]]){
