@@ -56,24 +56,29 @@ test('melee targets a nearer soldier while ranged fire and locked sniper aim tra
  assert.ok(captain.hp<captainHp);
 });
 
-test('the enemy sniper can hit through front troops, but its locked line stays dodgeable',()=>{
- for(const dodge of [false,true]){
-  const g=scene(),c=g.commander(0),tank=soldier(g,'tank'),rear=soldier(g),sniper=g.addUnit(2,'sniper',1200,6000,true);
+test('normal-mode sniper damage resolves at the fixed mark at firing time',()=>{
+ for(const move of ['stay','along the line','troop at mark','cover']){
+  const g=scene(),c=g.commander(0),tank=soldier(g,'tank'),sniper=g.addUnit(2,'sniper',1200,6000,true);
   g.lineClear=()=>true;
-  Object.assign(c,{x:1500,y:6000});Object.assign(tank,{x:1375,y:6000});Object.assign(rear,{x:1550,y:6000});
+  Object.assign(c,{x:1500,y:6000});Object.assign(tank,{x:1375,y:6000});
   sniper.cooldown=0;const s=g.stats(sniper);
+  const raw=80;g.attackRoll=()=>({damage:raw,critical:false});
   assert.ok(g.updateStackSniperAim(sniper,c,s));
   g.time=sniper.sniperAim.lockAt;g.updateStackSniperAim(sniper,c,s);
-  if(dodge)c.y+=150;
-  g.time=sniper.sniperAim.fireAt;g.updateStackSniperAim(sniper,c,s);
-  const shot=g.shots[0],hp=tank.hp;
-  for(let i=0;i<30&&shot.life>0;i++){
-   g.time+=.02;g.updateBattleProjectiles(.02,g.combatCandidates());
-  }
-  near(hp-tank.hp,shot.damage*multiplier('sniper','tank')*g.defenseFactor(tank,sniper)*.2);
-  assert.equal(shot.grazedIds.filter(id=>id===tank.id).length,1);
-  assert.equal(c.hp===c.maxHp,dodge);
-  if(!dodge){assert.equal(shot.target,c);assert.equal(rear.hp,rear.maxHp);}
+  const mark=sniper.sniperAim.sight,fireAt=sniper.sniperAim.fireAt;
+  if(move==='along the line'||move==='troop at mark')c.x+=70;
+  if(move==='troop at mark')Object.assign(tank,mark);
+  if(move==='cover')g.lineClear=()=>false;
+  g.time=fireAt-.01;g.updateStackSniperAim(sniper,c,s);assert.equal(c.hp,c.maxHp);
+  g.time=fireAt;g.updateStackSniperAim(sniper,c,s);
+  assert.equal(g.shots.length,0);
+  if(move==='stay')near(c.maxHp-c.hp,raw*multiplier('sniper','leader')*g.defenseFactor(c,sniper));
+  else assert.equal(c.hp,c.maxHp);
+  if(move==='troop at mark')near(tank.maxHp-tank.hp,raw*multiplier('sniper','tank')*g.defenseFactor(tank,sniper)*.2);
+  else assert.equal(tank.hp,tank.maxHp);
+  const tracer=g.effects.find(e=>e.kind==='tracer'&&e.lockedMark);
+  if(move==='cover')assert.equal(tracer,undefined);
+  else assert.deepEqual({x:tracer.tx,y:tracer.ty},mark);
  }
 });
 
@@ -88,6 +93,29 @@ test('octopus foam can shove a troop without bursting early, and splashes each t
  near(c.maxHp-c.hp,damage*g.defenseFactor(c,octopus));
  assert.ok(tank.toyKnockback&&c.toyKnockback);
  assert.equal(g.effects.filter(e=>e.kind==='bubbleFoamImpact').length,1);
+});
+
+test('a troop processed first cannot lower the captain’s damage from the same Kraken or mortar impact',()=>{
+ for(const kind of ['geyser','mortar']){
+  const g=scene(),c=g.commander(0),tank=soldier(g,'tank');
+  const mark={x:1500,y:3200};Object.assign(c,mark);Object.assign(tank,mark);
+  g.units=[tank,c];g.lineClear=()=>true;
+  let source,raw,force;
+  if(kind==='geyser'){
+   g.spawnRoomAssaultBoss('kraken',null,2);source=g.activeBoss();
+   raw=source.slotDamage*1.3;
+   g.roomCampaign.rotation.hazards=[{kind,source,points:[mark],at:g.time}];
+   force=()=>g.updateRotationHazards(.05);
+  }else{
+   source=g.addUnit(2,'mortar',c.x+350,c.y,true);raw=60;
+   g.launchMortar(source,c,{damage:raw});g.time=g.mortarShells[0].landAt;
+   force=()=>g.updateMortars();
+  }
+  const full=u=>raw*(kind==='mortar'?multiplier('mortar',u.type):1)*g.defenseFactor(u,source);
+  force();
+  near(c.maxHp-c.hp,full(c));
+  near(tank.maxHp-tank.hp,full(tank)*(kind==='mortar'?.2:.1));
+ }
 });
 
 test('a thrown shuriken passes the front troop and reaches the captain, with harmless clones',()=>{

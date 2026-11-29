@@ -763,26 +763,16 @@ class FrontGame{
  }
  advanceCommandShot(shot,dt,candidates){
   const dx=Math.cos(shot.commandAngle),dy=Math.sin(shot.commandAngle),step=Math.min(shot.travelLeft,shot.speed*dt);
-  const grazes=this.usesBasicCombatRules()&&shot.team!==0?[]:null;
   let hit=null,travel=step;
   for(const t of candidates){
    if(t.team===shot.team||t.hp<=0||t.hidden)continue;
    const entry=this.projectileEntry(shot,t,dx,dy,travel,this.collisionRadius(t)-5);
    if(entry>travel||t.base&&this.baseShielded()||!this.canTarget(shot.source,t))continue;
-   if(grazes&&t.type!=='leader'){
-    if(this.isSquadTroop(t)&&!shot.grazedIds?.includes(t.id))grazes.push({target:t,entry});
-    continue;
-   }
    travel=entry;hit=t;
   }
   const end={x:shot.x+dx*travel,y:shot.y+dy*travel};
   if(!this.lineClear(shot,end,0,{fireTeam:shot.team})){shot.life=0;return;}
   shot.x=end.x;shot.y=end.y;shot.travelLeft-=travel;
-  if(grazes)for(const {target,entry} of grazes){
-   if(entry>travel)continue;
-   (shot.grazedIds??=[]).push(target.id);
-   this.impact({...shot,target,splash:0,critical:false});
-  }
   if(hit){shot.target=hit;this.impact(shot);shot.life=0;}
   else if(shot.travelLeft<=0)shot.life=0;
  }
@@ -2381,6 +2371,26 @@ class FrontGame{
   this.effects.push({kind:'bayonetWarn',x:u.x,y:u.y,angle:u.face,range:s.range,slash:!!s.slash,team:u.team,t:s.windup,max:s.windup});
  }
  update(dt){return BATTLE_SYSTEMS.update(this,dt);}
+ fireSniperAtMark(source,aim,attack){
+  let mark=aim.sight;
+  if(!mark){
+   if(!aim.point)return;
+   const extension=Math.min(60,aim.point.range);
+   mark={x:aim.point.x-Math.cos(aim.angle)*extension,y:aim.point.y-Math.sin(aim.angle)*extension};
+  }
+  if(!this.lineClear(source,mark,0,{fireTeam:source.team}))return;
+  this.effects.push({kind:'tracer',x:source.x,y:source.y,tx:mark.x,ty:mark.y,
+   angle:aim.angle,lockedMark:true,t:.12,max:.12,team:source.team});
+  let target=null,nearest=Infinity;
+  for(const u of this.units){
+   if(u.team!==0||u.hidden||(u.type!=='leader'&&!this.isSquadTroop(u))||!this.canTarget(source,u))continue;
+   const distance=dist(u,mark);
+   if(distance>this.collisionRadius(u)-5||!this.lineClear(source,u,0,{fireTeam:source.team}))continue;
+   if(u===aim.target){target=u;break;}
+   if(distance<nearest){target=u;nearest=distance;}
+  }
+  if(target)this.impact({x:source.x,y:source.y,target,source,...attack,team:source.team,kind:'sniper'});
+ }
  updateStackSniperAim(u,target,s){
   const previous=u.sniperAim;
   let aim=previous?.stack?previous:null;
@@ -2403,9 +2413,11 @@ class FrontGame{
   u.face=u.aimFace=aim.angle;
   if(this.time+1e-8<aim.fireAt)return true;
   u.sniperAim=null;u.cooldown=s.rate;u.recoil=.16;
-  this.fireUnitProjectiles(u,aim.point,this.attackRoll(u),s);
+  const attack=this.attackRoll(u),fixedMark=this.usesBasicCombatRules();
+  if(!fixedMark)this.fireUnitProjectiles(u,aim.point,attack,s);
   this.notify('fire',u);
   this.effects.push({kind:'muzzle',x:u.x,y:u.y,origin:true,t:.12,max:.12,team:u.team,weapon:'sniper',angle:u.face});
+  if(fixedMark)this.fireSniperAtMark(u,aim,attack);
   return true;
  }
  updateBattleUnits(dt,enemy){
