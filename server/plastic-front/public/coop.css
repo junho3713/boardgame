@@ -3,3 +3,10 @@
 .coop-mode #resultPermanent{display:none!important}
 
 .coop-modal select{display:block;width:100%;padding:12px;margin:6px 0 16px;border:1px solid #b2bca0;border-radius:8px;background:#fffdf4;font:inherit;color:#243a30}
+.coop-modal #coopHpMode{display:flex;gap:6px;border:0;padding:0;margin:8px 0 16px}
+#coopHpMode legend{margin-bottom:6px;text-align:left;font-weight:700}
+#coopHpMode label{position:relative;flex:1;cursor:pointer}
+#coopHpMode input{position:absolute;width:1px;height:1px;opacity:0;margin:0;padding:0}
+#coopHpMode span{display:block;text-align:center;border:1px solid #a9b69d;border-radius:6px;padding:8px 4px;color:#314233}
+#coopHpMode input:checked+span{background:#344f3d;color:#fff3ce;border-color:#ad873f}
+#coopHpMode input:focus-visible+span{outline:2px solid #ad873f;outline-offset:2px}

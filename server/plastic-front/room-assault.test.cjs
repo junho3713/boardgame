@@ -2,6 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {FrontGame}=require('./public/engine.js');
+const {CoopGame}=require('./public/coop-engine.js');
 require('./public/two-star.js');
 require('./public/sword-boss.js');
 const {pack,unpack}=require('./public/autoplay.js');
@@ -17,6 +18,56 @@ const fresh=()=>{
 };
 const bosses=game=>game.units.filter(u=>u.boss&&!u.roadCaptain).map(u=>u.type);
 const tickBoss=(game,time)=>{game.time=time;game.updateRoomBosses();};
+
+test('8–12 minute frontline exchanges are limited to solo normal assault waves',()=>{
+ const map='livingroom-assault';
+ const solo=new FrontGame({},undefined,{map});
+ solo.random=()=>.1;
+ for(const [time,type] of [[479.95,'machinegun'],[480,'bayonet'],[719.95,'bayonet'],[720,'machinegun']]){
+  solo.time=time;assert.equal(solo.roomWaveFrontlineType('machinegun'),type);
+ }
+ solo.time=540;
+ assert.equal(solo.roomWaveFrontlineType('blizzardMage'),'blizzardMage');
+ assert.equal(solo.roomWaveFrontlineType('bombBug'),'bombBug');
+ solo.random=()=>.45;assert.equal(solo.roomWaveFrontlineType('rifle'),'bladeGuard');
+ solo.random=()=>.81;assert.equal(solo.roomWaveFrontlineType('rifle'),'rifle');
+ solo.random=()=>.1;
+ solo.roomCampaign.recoveryUntil=541;
+ assert.equal(solo.roomWaveFrontlineType('rifle'),'rifle');
+ for(const game of [new CoopGame({},{map}),fresh(),new FrontGame({},undefined,{map,captainStackHpMode:true}),
+  new FrontGame({},undefined,{map:'livingroom-star'})]){
+  game.time=540;game.random=()=>.1;
+  assert.equal(game.roomWaveFrontlineType('machinegun'),'machinegun');
+ }
+});
+
+test('frontline exchanges use existing wave and weak-reinforcement slots',()=>{
+ function deploy(adjusted){
+  const game=new FrontGame({},undefined,{map:'livingroom-assault'});
+  game.start();game.time=550;
+  game.startRoomAssault(true);
+  game.roomCampaign.antWaveCursor=3;
+  game.roomCampaign.weakWaveCursor=1;
+  game.roomCampaign.nextSpawnAt=game.time;
+  game.roomWavePlan=()=>({count:10,interval:3,forced:['machinegun','sniper'],surge:false});
+  game.roomBeat=()=>({density:1,name:'test'});
+  game.roomCanSpawnMageGroup=()=>false;
+  game.nextPirateCannonAt=Infinity;
+  game.roomCampaign.nextOctopusAt=Infinity;
+  game.random=()=>.1;
+  if(!adjusted)game.roomWaveFrontlineType=type=>type;
+  game.updateRoomWaves();
+  return {game,enemies:game.units.filter(u=>u.roomWave&&u.spawnedAt===550)};
+ }
+ const before=deploy(false),after=deploy(true);
+ assert.ok(before.enemies.some(u=>u.type==='machinegun'));
+ assert.ok(after.enemies.some(u=>u.type==='bayonet'&&!u.weakReinforcement));
+ assert.ok(after.enemies.some(u=>u.type==='bayonet'&&u.weakReinforcement));
+ assert.equal(after.enemies.length,before.enemies.length);
+ assert.equal(after.game.roomCampaign.nextSpawnAt,before.game.roomCampaign.nextSpawnAt);
+ assert.equal(after.game.roomWaveCap(),before.game.roomWaveCap());
+ assert.equal(after.game.roomCampaign.waveSpawnDebt,before.game.roomCampaign.waveSpawnDebt);
+});
 
 test('the three opening bosses have 20 percent less health, including on an older checkpoint',()=>{
  const game=fresh(),reference=new FrontGame({},undefined,{map:'livingroom-star'});

@@ -187,6 +187,7 @@ function install({FrontGame}){
   plan.hazards=(plan.hazards||[]).filter(h=>h.source.ninjaOwner!==u.id);
   if(u.ninjaLives<=1){for(const v of members)dismiss(this,v);return false;}
   fx(this,'substitutionLog',u,2,{angle:this.random()*TAU});
+  this.notify('explosion',{kind:'ninjaSubstitution',x:u.x,y:u.y,team:u.team});
   u.ninjaLives--;u.hp=u.maxHp;
   const excess=members.sort((a,b)=>b.ninjaIndex-a.ninjaIndex)[0];
   if(excess)dismiss(this,excess);
@@ -288,6 +289,11 @@ function install({FrontGame}){
    else if(h.kind==='tide'&&this.time>=h.start){
     const old=h.front;
     advanceTide(h,Math.min(dt,this.time-h.start));
+    if(!h.crashPlayed&&(!Number.isFinite(h.breakAt)||(old-h.breakAt)*h.sign<=0&&(h.front-h.breakAt)*h.sign>=0)){
+     h.crashPlayed=true;
+     const captain=this.nearestStackCaptain(u)||u;
+     this.notify('explosion',{kind:'krakenWave',x:h.horizontal?h.front:captain.x,y:h.horizontal?captain.y:h.front,team:u.team});
+    }
     for(const t of validVictims(this,u)){
      const along=h.horizontal?t.x:t.y,cross=h.horizontal?t.y:t.x;
      if(h.hit.includes(t.id)||!waterLane(cross,h.offset)||along<Math.min(old,h.front)-WATER.width||along>Math.max(old,h.front)+WATER.width)continue;
@@ -298,6 +304,7 @@ function install({FrontGame}){
     }
    }else if((h.kind==='foam'||h.kind==='geyser')&&this.time>=h.at){
     const foam=h.kind==='foam',points=foam?[h]:h.points,radius=foam?180:WATER.bombRadius;
+    if(!foam&&points.length)this.notify('explosion',{kind:'krakenGeyser',x:points[0].x,y:points[0].y,team:u.team});
     for(const t of validVictims(this,u)){
      const point=points.find(v=>dist(t,v)<=radius+this.collisionRadius(t));if(!point)continue;
      krakenStrike(this,h,t,u.slotDamage*(foam?.7:1.3),foam?{angle:bearing(h,t),travel:132,duration:.3,height:8}:{duration:1.2,height:48});

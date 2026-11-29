@@ -18,7 +18,7 @@ function createCoopHandler({now=Date.now,automatic=true}={}){
  function events(r){return Object.fromEntries(['toast','level','end','fire','explosion','radioWarning','radioImpact'].map(type=>[type,data=>{
    if(type==='level'||type==='end')r.cached=null;
    if(type==='level')r.round++;
-   const value=type==='toast'?String(data):type==='end'?{result:data.result,reason:data.reason}:type==='fire'?{type:data.type,team:data.team,x:data.x,y:data.y,appearance:data.appearance,luckySound:data.luckySound}:type==='explosion'?{x:data.x,y:data.y,kind:data.kind,team:data.team}:
+   const value=type==='toast'?String(data):type==='end'?{result:data.result,reason:data.reason}:type==='fire'?{type:data.type,team:data.team,x:data.x,y:data.y,appearance:data.appearance,luckySound:data.luckySound}:type==='explosion'?{x:data.x,y:data.y,kind:data.kind,team:data.team,owner:data.owner}:
     type==='radioWarning'||type==='radioImpact'?{x:data.x,y:data.y,team:data.team,id:data.id,strike:data.strike}:null;
    if(type!=='level'){r.events.push({id:++r.eventId,type,data:value,...(type==='toast'?{owner:r.game?.coopOwner}: {})});if(r.events.length>45)r.events.shift();}
  }]));}
@@ -101,6 +101,11 @@ function createCoopHandler({now=Date.now,automatic=true}={}){
        }
       }else if(opening)fail(409,'두 대장이 초기 병과를 선택하면 작전이 시작됩니다.');
       else if(action==='move')ok=g.setMoveOrder(body.x,body.y,false);
+      else if(action==='roll'){
+       const direction=body.direction;
+       if(direction!=null&&(!Number.isFinite(direction.x)||!Number.isFinite(direction.y)||Math.abs(direction.x)>1||Math.abs(direction.y)>1))fail(400,'잘못된 구르기 방향입니다.');
+       ok=g.tacticalRoll(direction??null);
+      }
       else if(action==='follow')ok=g.followCommander();
       else if(action==='focus'){const target=body.target==='enemy-base'?g.bases[1]:[...g.units,...g.structures,...g.defenses].find(u=>u.id===body.target);ok=g.setFocus(target);}
       else if(action==='ultimate')ok=g.useUltimate();

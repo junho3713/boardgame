@@ -128,6 +128,10 @@ test('two clients authenticate, grow independently without pausing, reconnect an
   assert.equal(angle(0),null);assert.equal(angle(1),null);
   assert.equal((await input(a.token,{x:1,y:0})).status,200);assert.equal(angle(0),null);
   assert.equal((await call('/command',{action:'resume'},b.token)).status,200);
+  assert.equal((await call('/command',{action:'roll',direction:{x:5,y:0}},b.token)).status,400);
+  assert.equal((await call('/command',{action:'roll',direction:{x:0,y:-1}},b.token)).status,200);
+  assert.equal((await call('/command',{action:'roll',direction:null},b.token)).status,409);
+  assert.equal(g.withOwner(0,()=>g.commander(0).rollReadyAt),undefined);
   const blueLeader=g.withOwner(1,()=>g.commander(0)),greenLeader=g.withOwner(0,()=>g.commander(0));blueLeader.hp=1;const greenHp=greenLeader.hp;
   g.withOwner(1,()=>{g.supplyState().medkits=1;g.supplyState().artillery=1;});
   assert.equal((await call('/command',{action:'medkit'},a.token)).status,409);

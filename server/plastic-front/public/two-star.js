@@ -86,7 +86,7 @@ function promoteDestinyUnits(game){
  if(!game.hasDestinyFusion())return;
  for(const type of game.destinyStarTypes()){
   const u=mergeCopies.call(game,type,2);
-  if(u)game.effects.push({kind:'drop',x:u.x,y:u.y,t:1,max:1,team:0});
+  if(u)game.awakeningImpact(u);
  }
 }
 const collectSupply=p.collectFieldSupply;

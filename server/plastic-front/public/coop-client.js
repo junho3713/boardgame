@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id),base='/plastic-front/api/coop';
 let bridge,token='',state=null,connected=false,busy=false,queue=Promise.resolve(),lastInput=0,inputBusy=false,move=null,lastEvent=0,shownRound=-1,lastPhase='',lastApply=0,positions=new Map(),leaving=false;
 let desiredMove={x:0,y:0},desiredAim=null,aimEdge=false;
 try{token=sessionStorage.getItem('plastic-front-coop-token')||'';}catch{}
-const style=document.createElement('link');style.rel='stylesheet';style.href='coop.css?v=20261105';document.head.append(style);
+const style=document.createElement('link');style.rel='stylesheet';style.href='coop.css?v=20261129-tactics2';document.head.append(style);
 async function request(route,body){const response=await fetch(base+route,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(5000)});const data=await response.json();if(!response.ok)throw Object.assign(new Error(data.error||'연결하지 못했습니다.'),{status:response.status});return data;}
 function error(message){$('coopStatus').textContent=message;bridge?.events.toast(message);}
 function command(action,data={}){
@@ -17,7 +17,7 @@ function updateRoom(){
  if(!state)return;
  const mine=state.owner?'파랑':'초록';document.body.dataset.coopColor=state.owner?'blue':'green';
  $('coopIdentity').textContent=mine+' 대장';$('coopRoomCode').textContent=state.code;$('coopCode').textContent=state.code;
- $('coopHpRule').textContent=state.captainStackHpMode?'지휘관 체력바 모드 · 대장마다 각자 분대 체력줄을 사용합니다.':'기본 모드';
+ $('coopHpRule').textContent=state.captainStackHpMode?'지휘관 체력바 모드 · 대장마다 각자 분대 체력줄을 사용합니다.':'일반 모드';
  $('coopMembers').replaceChildren(...state.players.map(p=>{const n=document.createElement('p');n.className=p.owner?'coop-blue':'coop-green';n.textContent=(p.owner?'● 파랑 · ':'● 초록 · ')+p.name+(p.connected?' · 연결됨':' · 재접속 대기');return n;}));
  $('coopEntry').hidden=true;$('coopWaiting').hidden=false;
  $('coopStart').hidden=state.started||!state.host;$('coopStart').disabled=state.players.length!==2||state.players.some(p=>!p.connected);
@@ -37,7 +37,7 @@ function bindGame(game){
  };};
  if(game.coopClientBound)return;game.coopClientBound=true;
  game.levelCheck=()=>{};
- call('setMoveOrder','move');call('setFocus','focus',target=>({target:target.base?'enemy-base':target.id}));call('followCommander','follow',()=>({}));call('useUltimate','ultimate',()=>({}));
+ call('tacticalRoll','roll',direction=>({direction}));call('setMoveOrder','move');call('setFocus','focus',target=>({target:target.base?'enemy-base':target.id}));call('followCommander','follow',()=>({}));call('useUltimate','ultimate',()=>({}));
  call('stageChoice','stage',(type,queue)=>({type,queue}));call('confirmChoice','confirm',()=>({}));call('beginRecovery','recovery',()=>({}));call('useMedkit','medkit',()=>({}));call('useArtilleryTicket','artillery',(x,y)=>({x,y}));call('cancelRecovery','cancelRecovery',()=>({}));call('resolveSupportToyOffer','supportToy',id=>({id}));
 }
 function inputAllowed(){return !!(connected&&state?.started&&state.phase==='playing'&&!state.paused&&!state.choosing&&!leaving);}
@@ -91,13 +91,15 @@ async function poll(){
 function mount(){
  document.body.classList.add('coop-mode');
  document.querySelector('.choice-foot>b').textContent='전투 계속 · 내 분대만 5초 무적';
- const panel=document.createElement('div');panel.id='coopLobby';panel.className='overlay';panel.innerHTML=`<section class="modal coop-modal" role="dialog" aria-modal="true" aria-labelledby="coopLobbyTitle"><div class="eyebrow">TWO COMMANDERS / LIVING ROOM</div><h2 id="coopLobbyTitle">초록과 파랑, 함께 진격.</h2><p>거실 · 일반 적 등장 수 1.8배<br>자원·경험치·강화·병력은 개인별로 성장합니다.</p><p class="coop-rule">강화를 골라도 전투는 계속됩니다.<br>레벨업 선택창이 열리면 내 분대만 5초 무적.</p><div id="coopEntry"><label for="coopName">대장 이름</label><input id="coopName" maxlength="16" autocomplete="nickname" value="대장"><label for="coopMedicSkin">내 의무병 스킨</label><select id="coopMedicSkin"><option value="classic">기본 의무병</option><option value="rina">리나 · 입체 모션</option></select><label for="coopHpMode">새 방의 체력 규칙</label><select id="coopHpMode"><option value="basic">기본 모드</option><option value="stack">지휘관 체력바 모드 (테스트)</option></select><button id="coopCreate" class="primary">초록 대장으로 방 만들기</button><label for="coopJoinCode">친구의 방 코드</label><input id="coopJoinCode" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="6자리 코드"><button id="coopJoin">파랑 대장으로 입장</button></div><div id="coopWaiting" hidden><p class="coop-code">방 코드 <strong id="coopCode"></strong></p><p id="coopHpRule"></p><div id="coopMembers"></div><button id="coopCopy">초대 링크 복사</button><button id="coopStart" class="primary">둘이 함께 출격 →</button><button id="coopResume" class="primary" hidden>함께 작전 재개 →</button></div><p id="coopStatus" role="status" aria-live="polite">방을 만들거나 친구의 코드를 입력하세요.</p><p class="coop-note">방은 서버 재시작 시 종료됩니다. 연결이 끊기면 작전이 멈추며, 같은 탭을 새로고침하면 재접속합니다.</p><button id="coopLeave" class="pause-reset">협동에서 나가기</button></section>`;
+ const panel=document.createElement('div');panel.id='coopLobby';panel.className='overlay';panel.innerHTML=`<section class="modal coop-modal" role="dialog" aria-modal="true" aria-labelledby="coopLobbyTitle"><div class="eyebrow">TWO COMMANDERS / LIVING ROOM</div><h2 id="coopLobbyTitle">초록과 파랑, 함께 진격.</h2><p>거실 · 일반 적 등장 수 1.8배<br>자원·경험치·강화·병력은 개인별로 성장합니다.</p><p class="coop-rule">강화를 골라도 전투는 계속됩니다.<br>레벨업 선택창이 열리면 내 분대만 5초 무적.</p><div id="coopEntry"><label for="coopName">대장 이름</label><input id="coopName" maxlength="16" autocomplete="nickname" value="대장"><label for="coopMedicSkin">내 의무병 스킨</label><select id="coopMedicSkin"><option value="classic">기본 의무병</option><option value="rina">리나 · 입체 모션</option></select><fieldset id="coopHpMode"><legend>새 방의 체력 규칙</legend>
+ <label><input type="radio" name="coop-health-mode" value="basic" checked><span>일반 모드</span></label>
+ <label><input type="radio" name="coop-health-mode" value="stack"><span>지휘관 체력 모드</span></label></fieldset><button id="coopCreate" class="primary">초록 대장으로 방 만들기</button><label for="coopJoinCode">친구의 방 코드</label><input id="coopJoinCode" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="6자리 코드"><button id="coopJoin">파랑 대장으로 입장</button></div><div id="coopWaiting" hidden><p class="coop-code">방 코드 <strong id="coopCode"></strong></p><p id="coopHpRule"></p><div id="coopMembers"></div><button id="coopCopy">초대 링크 복사</button><button id="coopStart" class="primary">둘이 함께 출격 →</button><button id="coopResume" class="primary" hidden>함께 작전 재개 →</button></div><p id="coopStatus" role="status" aria-live="polite">방을 만들거나 친구의 코드를 입력하세요.</p><p class="coop-note">방은 서버 재시작 시 종료됩니다. 연결이 끊기면 작전이 멈추며, 같은 탭을 새로고침하면 재접속합니다.</p><button id="coopLeave" class="pause-reset">협동에서 나가기</button></section>`;
  document.body.append(panel);
  const strip=document.createElement('div');strip.id='coopStrip';strip.hidden=true;strip.innerHTML='<strong id="coopIdentity"></strong><span>방 <b id="coopRoomCode"></b></span><span id="coopConnection"></span><strong id="coopShield" hidden></strong><button id="coopPause">함께 일시정지</button><button id="coopExit">나가기</button>';
  document.querySelector('.topbar').after(strip);
  $('startOverlay').hidden=true;
  $('coopJoinCode').value=new URLSearchParams(location.search).get('room')||'';try{$('coopMedicSkin').value=localStorage.getItem('plastic-front-medic-skin')==='rina'?'rina':'classic';}catch{}
- async function enter(route){try{await bridge.ready;bridge.enableAudio();const value=await request(route,{name:$('coopName').value,code:$('coopJoinCode').value,medicSkin:$('coopMedicSkin').value,captainStackHpMode:$('coopHpMode').value==='stack'});token=value.token;try{sessionStorage.setItem('plastic-front-coop-token',token);}catch{}apply(value.state);}catch(e){error(e.message);}}
+ async function enter(route){try{await bridge.ready;bridge.enableAudio();const value=await request(route,{name:$('coopName').value,code:$('coopJoinCode').value,medicSkin:$('coopMedicSkin').value,captainStackHpMode:$('coopHpMode').querySelector('input:checked').value==='stack'});token=value.token;try{sessionStorage.setItem('plastic-front-coop-token',token);}catch{}apply(value.state);}catch(e){error(e.message);}}
  new MutationObserver(()=>{if($('displayOverlay').hidden)modal(!state?.started||state?.paused||!connected);else modal(false);}).observe($('displayOverlay'),{attributes:true,attributeFilter:['hidden']});
  $('coopCreate').onclick=()=>enter('/rooms');$('coopJoin').onclick=()=>enter('/join');
  $('coopStart').onclick=()=>{bridge.enableAudio();command('start');};$('coopResume').onclick=()=>command('resume');

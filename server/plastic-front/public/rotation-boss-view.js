@@ -320,14 +320,19 @@ function event(c,e){
  if(!['substitutionLog','waterColumn','ninjaCut'].includes(e.kind))return false;
  const q=1-e.t/e.max;c.save();c.translate(e.x,e.y);
  if(e.kind==='substitutionLog'){
-  const x=Math.cos(e.angle)*47*q,y=Math.sin(e.angle)*22*q;
-  oval(c,x+3,y+3,19,5,'#33232a55');
-  c.translate(x,y-7-16*Math.abs(Math.sin(q*9))*(1-q));c.rotate(.24+q*2);
-  c.globalAlpha=Math.min(1,(1-q)*7);const wood=c.createLinearGradient(0,-8,0,8);
+  const age=e.max-e.t,roll=1-(1-Math.min(age/1.45,1))**2;
+  const x=Math.cos(e.angle)*47*roll,y=Math.sin(e.angle)*22*roll;
+  // Drop, then two progressively shorter rebound arcs with distinct ground contacts.
+  const bounce=(t,duration,height)=>4*height*(t/duration)*(1-t/duration);
+  const z=age<.22?24*(1-(age/.22)**2):age<.74?bounce(age-.22,.52,22):age<1.10?bounce(age-.74,.36,8):0;
+  c.translate(x,y);c.save();c.globalAlpha=(1-z/66)*Math.min(1,(1-q)*6);oval(c,3,3,17-z*.12,4,'#33232a60');c.restore();
+  c.save();c.translate(0,-7-z);c.rotate(.24+roll*3.2);
+  c.globalAlpha=Math.min(1,(1-q)*6);const wood=c.createLinearGradient(0,-8,0,8);
   wood.addColorStop(0,'#edc38b');wood.addColorStop(.4,'#b77742');wood.addColorStop(1,'#704332');
   c.fillStyle=wood;c.fillRect(-15,-8,30,16);oval(c,15,0,4.5,8,'#f2c794');oval(c,15,0,2.9,5.6,'#a26946');oval(c,15,0,1.6,3.5,'#edbd88');
-  if(q>.72){c.save();c.globalAlpha=(q-.72)/.28;for(let i=0;i<5;i++){const a=i*2.4;oval(c,Math.cos(a)*19*q,Math.sin(a)*11*q,3+6*q,3+4*q,'#a59c8c88');}c.restore();}
   c.strokeStyle='#835130';c.beginPath();c.moveTo(-13,-2);c.quadraticCurveTo(-3,-5,10,-2);c.stroke();
+  c.restore();
+  if(q>.72){const smoke=(q-.72)/.28;c.globalAlpha=Math.sin(smoke*Math.PI);for(let i=0;i<6;i++){const a=i*2.4;oval(c,Math.cos(a)*23*smoke,Math.sin(a)*10*smoke-14*smoke,3+8*smoke,3+6*smoke,'#ae9bacbe');}}
  }else if(e.kind==='waterColumn'){
   const z=Math.sin(q*Math.PI)*93;c.globalAlpha=1-q*q;
   for(let i=0;i<7;i++){

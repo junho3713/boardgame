@@ -22,7 +22,10 @@
   p.restoreSummoning=function(previous=false){
    this.realtimeSummons=true;
    if(!this.usesSummoning())return;
-   if(previous)this.summonSlots=['rifle',...ROSTER.filter(t=>t!=='rifle'&&this.tech[0][t]>0)].slice(0,rules.slots);
+   if(previous){
+    this.summonSlots=['rifle',...ROSTER.filter(t=>t!=='rifle'&&this.tech[0][t]>0)].slice(0,rules.slots);
+    this.refreshMiniSynergyHealth();
+   }
    if(this.phase==='choice'&&['periodic','supply','recovery'].includes(this.choiceKind))this.cancelRecovery();
    this.supplyState().pendingSupport=0;
   };
@@ -100,6 +103,7 @@
     this.syncDroneDocking();return;
    }
    if(this.nextSummonSlot(type))this.summonSlots.push(type);
+   if(type==='rifle'||type==='machinegun')this.refreshMiniSynergyHealth();
   };
   p.mercenaryLevel=function(){
    if(!this.summonSlots.length)return 1;
@@ -115,7 +119,7 @@
    const openSquadSlots=Math.max(0,this.capacity()-live.length-pending.length);
    const docking=type===drones.multi?this.droneSummonStatus(live,pending):null;
    const fever=mystery&&openSquadSlots<rules.boxReserve;
-   const cost=fever?rules.feverCost:mystery?rules.boxCost:docking?drones.discount:TYPES[type].cost;
+   const cost=fever?rules.feverCost:mystery?rules.boxCost:docking?drones.discount:this.miniSynergyRecruitCost(type);
    const cooldown=fever?Math.ceil(this.tacticalFeverCooldown()):0;
    const status={cost,openSquadSlots,fever,cooldown,docking};
    if(!this.usesSummoning()||this.phase!=='playing'||this.bossIntro?.remaining>0||

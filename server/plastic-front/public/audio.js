@@ -17,6 +17,10 @@ const SOUNDS={
  radioRoll:{file:'radio-roll',ext:'wav',gain:.37,gap:.12,priority:1},
  radioWarning:{file:'radio-warning',ext:'wav',gain:.55,gap:.4,priority:4},
  radioNuke:{file:'radio-nuke-boom',ext:'wav',gain:.98,gap:.09,priority:7},
+ sacrifice:{file:'shield-fracture',ext:'wav',gain:.68,gap:.16,priority:5},
+ awakening:{file:'awakening-chord',ext:'wav',gain:.72,gap:.24,priority:5},
+ ninjaSubstitution:{file:'ninja-poof',ext:'wav',gain:.48,gap:.1,priority:3},
+ krakenWave:{file:'tidal-thump',ext:'wav',gain:.68,gap:.2,priority:4},
  sniper:{file:'sniper',gain:.59,gap:.09,priority:2,revision:3},
  sniperSuppressed:{file:'sniper-suppressed',gain:.59,gap:.09,priority:2},
  crimsonAce:{file:'tank',gain:.7,gap:.1,priority:3},
@@ -58,14 +62,12 @@ class FrontAudio{
  setMuted(value){this.muted=!!value;this.applyVolume();if(this.muted)this.stop();}
  applyVolume(){if(this.master)this.master.gain.setTargetAtTime(this.muted?0:this.volume*.65,this.context.currentTime,.015);}
  sync(phase){if(this.phase!==phase){this.phase=phase;if(phase!=='playing')this.stop(outcomePhase(phase));}}
- stop(keepNuke=false){
-  const nukeStamp=keepNuke?this.lastKind.get('radioNuke'):undefined;
+ stop(keepOutcome=false){
   for(const v of [...this.voices]){
-   if(keepNuke&&v.channel==='radioNuke')continue;
+   if(keepOutcome&&['radioNuke','awakening'].includes(v.channel))continue;
    try{v.source.stop();}catch{}this.release(v);
   }
-  this.lastKind.clear();
-  if(nukeStamp!==undefined)this.lastKind.set('radioNuke',nukeStamp);
+  for(const channel of this.lastKind.keys())if(!keepOutcome||!['radioNuke','awakening'].includes(channel))this.lastKind.delete(channel);
  }
  release(v){if(!this.voices.delete(v))return;v.source.disconnect();v.gain.disconnect();if(v.pan)v.pan.disconnect();}
  fire(unit,listener){
@@ -101,6 +103,8 @@ class FrontAudio{
   return this.play('tankBlast',event,listener,{channel:'radioMissile',rate:.93,gain:.85});
  }
  explosion(event,listener){
+  if(event.kind==='krakenGeyser')return this.play('krakenWave',event,listener,{exactRate:true,rate:1.27,gain:.78});
+  if(['sacrifice','awakening','ninjaSubstitution','krakenWave'].includes(event.kind))return this.play(event.kind,event,listener,{exactRate:true});
   if(event.kind==='tank'&&event.team===0)return this.play('tankBlast',event,listener,{exactRate:true});
   const key=['artillery','bossKiller','evolution','pirateCannon'].includes(event.kind)?'artillery':'impact';
   return this.play(key,event,listener,{rate:event.kind==='bossKiller'?.68:event.kind==='evolution'?1.3:event.kind==='tank'?.8:event.kind==='mortar'?.85:event.kind==='rocket'?1.12:1});
@@ -108,7 +112,7 @@ class FrontAudio{
  upgradeOpen(){return this.play('upgradeOpen',undefined,undefined,{exactRate:true});}
  play(key,position={x:0,y:0},listener={x:0,y:0},options={}){
   const c=this.context,s=SOUNDS[key],preview=!!options.preview,channel=options.channel||key;
-  const allowOutcome=channel==='radioNuke'&&outcomePhase(this.phase);
+  const allowOutcome=(channel==='radioNuke'||channel==='awakening')&&outcomePhase(this.phase);
   if(!s||!c||c.state!=='running'||this.muted||!this.volume||
    (!preview&&!allowOutcome&&this.phase!==(s.phase||'playing'))||!this.buffers.has(key))return false;
   const floor=options.distantGain||0;

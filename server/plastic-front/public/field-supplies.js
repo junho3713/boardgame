@@ -86,7 +86,7 @@ function install({FrontGame:Game,TYPES}){
  // Keep one due opportunity, scoped to the squad and persisted with its supplies.
  p.hasReinforcementSlot=function(){
   const count=this.supplySquad().filter(u=>u.type!=='leader'&&!u.patrol).length;
-  const available=()=>Object.keys(this.tech[0]).some(t=>TYPES[t]?.cost>0&&TYPES[t].cost<=this.cash[0]&&t!=='truck'&&this.tech[0][t]>0&&this.recruitmentRemaining(t)>0);
+  const available=()=>Object.keys(this.tech[0]).some(t=>TYPES[t]?.cost>0&&this.miniSynergyRecruitCost(t)<=this.cash[0]&&t!=='truck'&&this.tech[0][t]>0&&this.recruitmentRemaining(t)>0);
   return count<this.capacity()&&(this.coop?this.scoped(available):available());
  };
  p.scheduleMinuteSupport=function(){

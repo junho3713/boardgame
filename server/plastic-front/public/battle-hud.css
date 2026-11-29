@@ -47,6 +47,26 @@ html.game-hud #hudLives{color:#e3e9cf;font-size:10px;margin-left:auto;margin-rig
  color:#f2f2d9;touch-action:manipulation
 }
 .hud-build:hover{border-color:#e4c679}
+.mini-synergy-hud{
+ display:flex;flex-wrap:wrap;gap:4px;max-width:100%;margin:0;padding:0;list-style:none
+}
+.mini-synergy-hud li{
+ position:relative;display:inline-flex;align-items:center;gap:5px;padding:3px 7px;
+ border:1px solid #9f8c53;border-radius:5px;background:#222e26ed;color:#fff1c9;
+ font-size:11px;font-weight:650;line-height:1.4;pointer-events:auto;cursor:help
+}
+.mini-synergy-icon{color:#ffd66e}
+.mini-synergy-tip{
+ display:none;position:absolute;top:calc(100% + 4px);left:0;width:max-content;max-width:210px;
+ padding:6px 9px;color:#fff7db;background:#17251f;border:1px solid #bca365;border-radius:4px;pointer-events:none
+}
+.mini-synergy-hud li:is(:hover,:focus-visible){z-index:2;outline:1px solid #ffdc84}
+.mini-synergy-hud li:is(:hover,:focus-visible) .mini-synergy-tip{display:block}
+.upgrade-card .mini-synergy-badge{
+ align-self:flex-start;justify-self:start;grid-column:2;display:inline-flex;align-items:center;gap:5px;
+ padding:3px 8px;border:1px solid #ac802d;border-radius:4px;background:#ffe5a0;
+ color:#453213;font-size:12px;font-weight:800;line-height:1.4
+}
 .hud-build-row{display:grid;grid-template-columns:24px minmax(0,1fr);gap:6px;align-items:start}
 .hud-build-row>b{font-size:10px;line-height:24px;color:#dce6cc;white-space:nowrap}
 .hud-build-row>span{display:flex;flex-wrap:wrap;gap:4px}
@@ -82,6 +102,11 @@ html.game-hud .battle-frame>.minimap{top:120px;right:max(12px,env(safe-area-inse
 }
 .field-key-guide>span { display:flex; align-items:center; gap:4px; }
 .field-key-guide b { margin-left:4px; font-weight:650; }
+#manualAimBadge {
+ align-self:flex-start; width:max-content; pointer-events:none; border:1px solid #ff9e8e;
+ border-radius:3px; padding:2px 7px; background:#371b1cec; color:#ffdbcd;
+ font:700 11px/1.4 system-ui,sans-serif; text-shadow:0 1px 2px #170807;
+}
 .field-key-guide kbd {
  display:inline-grid;
  min-width:20px;

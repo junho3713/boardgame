@@ -20,7 +20,7 @@ function pack(game){
  const nodes=[...game.bases,...game.structures,...game.defenses,...(game.buildings||[]),...game.units,...(game.radioTurrets||[]),...new Set([...(game.enemyLuckySalvos||[]),...(game.mortarShells||[]).filter(p=>p.enemyJackpot).map(p=>p.enemyJackpot)])],ids=new Map(nodes.map((v,i)=>[v,'n'+i]));
  const encode=value=>JSON.parse(JSON.stringify(value,(k,v)=>{if(v&&ids.has(v))return{$ref:ids.get(v)};if(typeof v==='number'&&!Number.isFinite(v))return{$number:String(v)};return v;}));
  const fields={};for(const [k,v]of Object.entries(game))if(!['events','profile','random','navigationCache'].includes(k)&&typeof v!=='function')fields[k]=v;
- return{...(game.captainStackHpMode?{captainStackBalanceVersion:1}:{}),nodes:nodes.map((v,i)=>['n'+i,encode({...v})]),fields:encode(fields),profile:game.profile.snapshot()};
+ return{miniSynergyVersion:1,...(game.captainStackHpMode?{captainStackBalanceVersion:1}:{}),nodes:nodes.map((v,i)=>['n'+i,encode({...v})]),fields:encode(fields),profile:game.profile.snapshot()};
 }
 function migrateAbilities(state){
  const saved=state.abilities;
@@ -55,6 +55,7 @@ function unpack(game,data){
  if(game.captainStackHpMode&&!data.captainStackBalanceVersion)game.refreshCaptainStackCapacity(true);
  game.upgradeBalance();game.refreshBuildingStats();game.migrateLuckyObjects();game.upgradeLivingRoomLayout();game.setupRoomGuardians();game.setupRoadCaptains();game.upgradeRoomCampaign();if(game.captainStackHpMode)game.refreshCaptainStackEnemyRoster();game.repairLaserLessonReward();if(game.coop)for(const owner of [0,1])game.withOwner(owner,()=>game.refreshCommanderHealth());else game.refreshCommanderHealth();const restoreDocking=()=>{
   game.syncDroneDocking();
+  if(!data.miniSynergyVersion)game.refreshMiniSynergyHealth();
   if(!game.droneDockingActive())return;
   game.evolved.multiDrone=game.tech[0].multiDrone>=5&&game.abilities.xpGain>=5&&game.abilities.haste>=5;
   if(game.currentOptions?.includes('multiDrone')){
@@ -93,8 +94,8 @@ class FrontAutoPilot{
    else{q[needed]++;cash-=T[needed].cost;slots--;}
   }
   for(let n=0;n<40&&slots>0;n++){
-   const types=ROLES.filter(t=>goal[t]>0&&g.tech[0][t]&&T[t].cost<=cash&&owned[t]+q[t]<Math.min(goal[t],g.unitTypeCap())&&q[t]<g.recruitmentRemaining(t)).sort((a,b)=>(owned[a]+q[a])/goal[a]-(owned[b]+q[b])/goal[b]);
-   if(!types.length)break;const t=types[0];q[t]++;cash-=T[t].cost;slots--;
+   const types=ROLES.filter(t=>goal[t]>0&&g.tech[0][t]&&g.miniSynergyRecruitCost(t)<=cash&&owned[t]+q[t]<Math.min(goal[t],g.unitTypeCap())&&q[t]<g.recruitmentRemaining(t)).sort((a,b)=>(owned[a]+q[a])/goal[a]-(owned[b]+q[b])/goal[b]);
+   if(!types.length)break;const t=types[0];q[t]++;cash-=g.miniSynergyRecruitCost(t);slots--;
   }
   // A full wallet does not authorize troops outside the configured build.
   return q;
@@ -114,7 +115,7 @@ class FrontAutoPilot{
   if(reinforce)type='support';
   else if(coreReady&&!unlock&&growthCard)type=growthCard;
   // A healthy squad can still reject a bad draw for one cheap soldier.
-  else if(g.choiceKind!=='boss'&&g.choiceKind!=='recovery'&&unwanted&&alive<g.capacity()&&g.tech[0].rifle&&g.recruitmentRemaining('rifle')>0&&g.cash[0]>=T.rifle.cost){q=Object.fromEntries(ROLES.map(t=>[t,t==='rifle'?1:0]));type='support';cheap=true;}
+  else if(g.choiceKind!=='boss'&&g.choiceKind!=='recovery'&&unwanted&&alive<g.capacity()&&g.tech[0].rifle&&g.recruitmentRemaining('rifle')>0&&g.cash[0]>=g.miniSynergyRecruitCost('rifle')){q=Object.fromEntries(ROLES.map(t=>[t,t==='rifle'?1:0]));type='support';cheap=true;}
   else if(g.choiceKind==='recovery'||g.choiceKind!=='boss'&&count>0&&(alive<4||missingMedic||essentialReady||!unlock&&alive<Math.min(6,g.capacity())||count>=3&&(!best||score(best)<100)))type='support';
   else if(unlock)type=unlock;
   else type=best;

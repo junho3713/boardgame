@@ -200,7 +200,7 @@ function install({FrontGame}){
    const evading=routeDanger(drone,rear,areas)>0,goal=evading?escapePoint(this,drone,leader,rear,areas):rear;
    if(distance(drone,goal)>8){
     const travel=speed*(evading?rules.flight.escapeSpeed:1);
-    this.move(drone,goal.x-drone.x,goal.y-drone.y,dt,this.usesBasicCombatRules()&&!evading?this.squadFollowSpeed(drone,goal,travel):travel);
+    this.move(drone,goal.x-drone.x,goal.y-drone.y,dt,(this.usesBasicCombatRules()||this.time<(leader.rollRallyUntil||0))&&!evading?this.squadFollowSpeed(drone,goal,travel):travel);
    }
   }
   const scan=drone.droneScan,spot=scan?.targetId!=null?scan:null;

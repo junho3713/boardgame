@@ -264,7 +264,8 @@ function install({FrontGame,TYPES,multiplier}){
     g.radioNextNukeAt=Math.max(g.time,readyAt-1);
    }else g.radioNextNukeAt=g.time+nukeCooldown;
   }
-  const radiusScale=g.rankCombat(u).range*bonus;
+  const artillery=g.hasMiniSynergy('artillery',u.coopOwner)?1.15:1;
+  const radiusScale=g.rankCombat(u).range*bonus*artillery;
   damage*=bonus;
   if(roll.strike==='turret'){
    const target=contacts.reduce((nearest,t)=>distance(u,t)<distance(u,nearest)?t:nearest);
@@ -273,6 +274,7 @@ function install({FrontGame,TYPES,multiplier}){
    return;
   }
   const radius=RADIO[roll.strike].radius*radiusScale;
+  damage*=artillery;
   const point=radioTarget(g,u,contacts,aim,roll.strike,radius)??g.commandFirePoint(u,radius+48,u.face??-Math.PI/2);
   roll.tx=point.x;roll.ty=point.y;
   queueRadioStrike(g,u,aim,roll,point,{golden,damage,radiusScale});

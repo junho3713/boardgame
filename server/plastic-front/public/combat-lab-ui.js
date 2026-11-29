@@ -28,10 +28,10 @@
    const config=settings();if(config.mode==='lucky'&&config.outcome==='bossKiller')config.evolved=true;
    const next=new api.PlayLab(config,{toast:message});await models.prepare(next);await models.waitFor(next.units.map(u=>models.ensure(models.visualFor(u),u.type==='bayonetCaptain'?1:u.team)?.loading).filter(Boolean));
    await models.waitFor([fx.prepareCommanderMaterials?.(),fx.prepareCombatMaterials?.(),config.mode==='support'?FrontSupportToyView.prepare(config.toy):Promise.resolve()]);if(token!==serial)return;
-   game=next;game.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;fx.reset();acc=0;
+   game=next;practice.reset();game.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;fx.reset();acc=0;
    $('sceneTitle').textContent=title(config);document.querySelectorAll('.field-supply-bar,.rare-supply-marker').forEach(el=>el.remove());
    ui=FrontSupplyUI.create({getGame:()=>game,toast:message,clearInput(){}});
-   message('WASD·방향키 / 전장 클릭 / 스틱으로 이동 · 선택한 스킬 '+config.skillInterval+'초마다 자동 발동 · 분대 무적');hud();
+   message('WASD·방향키 이동 · 좌클릭 조준 전환 · Space 구르기 · 선택한 스킬 '+config.skillInterval+'초마다 자동 발동 · 분대 무적');hud();
   }catch(error){message('실험 준비 실패 · '+error.message);}
   finally{if(token===serial){busy=false;$('loading').hidden=true;$('cast').disabled=$('pause').disabled=false;}}
  }
@@ -52,7 +52,10 @@
   if(u.type==='drone'||u.type==='multiDrone')c.globalAlpha*=FrontSupportDroneView.cloakOpacity(u,game.time);
   const radius=window.FrontTypes[u.type].r;
   FrontSupportDroneView.shield(c,u,game.time,radius,'ground');
-  if(!models.draw(c,u,game.time,!!game.evolved[u.type])){c.fillStyle=u.team?'#bc7151':'#9ccf92';c.beginPath();c.arc(0,-10,12,0,Math.PI*2);c.fill();}
+  const drawModel=()=>models.draw(c,u,game.time,!!game.evolved[u.type]);
+  FrontTacticalRollView.trail(c,u,game.time,drawModel,game.reducedMotion);
+  c.save();FrontTacticalRollView.pose(c,u,game.time,game.reducedMotion);const drawn=drawModel();c.restore();
+  if(!drawn){c.fillStyle=u.team?'#bc7151':'#9ccf92';c.beginPath();c.arc(0,-10,12,0,Math.PI*2);c.fill();}
   FrontBubbleOctopusView.shieldCast(c,u,game.time);
   FrontSupportDroneView.shield(c,u,game.time,radius);c.restore();
   const y=u.y-(['ant','rhinoBeetle','hornet'].includes(u.type)?u.boss?95:40:80),w=u.boss?70:36,left=u.x-w/2;
@@ -98,10 +101,17 @@
  }
  function clearControls(){keys.clear();stick={x:0,y:0};if(game)game.input={x:0,y:0};$('joy').querySelector('i').style.transform='';}
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&game){game.phase='paused';clearControls();acc=0;hud();}});window.addEventListener('blur',clearControls);
- window.addEventListener('keydown',e=>{if(e.key==='Escape'){expand(false);clearControls();return;}if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;const key=e.key.toLowerCase();if(['w','a','s','d','arrowleft','arrowright','arrowup','arrowdown'].includes(key)){e.preventDefault();keys.add(key);}if(e.code==='Space'&&!e.repeat){e.preventDefault();$('pause').click();}if(key==='r'&&!e.repeat)$('cast').click();});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
- canvas.addEventListener('pointerdown',e=>{if(!game||busy||game.phase!=='playing'||!projection)return;const r=canvas.getBoundingClientRect(),p=projection;game.setMoveOrder((e.clientX-r.left-p.w/2)/p.scale+game.camera.x,(e.clientY-r.top-p.h/2)/p.scale+game.camera.y,false);canvas.focus({preventScroll:true});});
+ window.addEventListener('keydown',e=>{if(e.key==='Escape'){expand(false);clearControls();return;}if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;const key=e.key.toLowerCase();if(['w','a','s','d','arrowleft','arrowright','arrowup','arrowdown'].includes(key)){e.preventDefault();keys.add(key);}if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();if(!e.repeat)practice.roll();}if(key==='r'&&!e.repeat)$('cast').click();});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+ const practice=FrontPracticeControls(canvas,()=>busy?null:game,e=>{
+  if(!projection)return null;
+  const r=canvas.getBoundingClientRect(),p=projection;
+  return {x:(e.clientX-r.left-p.w/2)/p.scale+game.camera.x,y:(e.clientY-r.top-p.h/2)/p.scale+game.camera.y};
+ },()=>({
+  x:Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))+stick.x,
+  y:Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'))+stick.y
+ }));
  const joy=$('joy');let pointer=null;function steer(e){const r=joy.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2,n=Math.max(26,Math.hypot(x,y));stick={x:x/n,y:y/n};joy.querySelector('i').style.transform='translate('+stick.x*25+'px,'+stick.y*25+'px)';}
  joy.onpointerdown=e=>{e.preventDefault();pointer=e.pointerId;joy.setPointerCapture(pointer);steer(e);};joy.onpointermove=e=>{if(e.pointerId===pointer)steer(e);};joy.onpointerup=joy.onpointercancel=()=>{pointer=null;stick={x:0,y:0};joy.querySelector('i').style.transform='';};
- function frame(now){const dt=Math.min(.1,(now-last)/1000||0);last=now;if(game?.phase==='playing'&&!busy){const x=stick.x+Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),y=stick.y+Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup')),n=Math.max(1,Math.hypot(x,y));game.input={x:x/n,y:y/n};acc+=dt*Number($('speed').value);let steps=0;while(acc>=.025&&steps++<10){game.update(.025);fx.update(game);acc-=.025;}}elapsed+=dt;if(elapsed>.1){elapsed=0;hud();}draw(dt);requestAnimationFrame(frame);}
+ function frame(now){practice.update();const dt=Math.min(.1,(now-last)/1000||0);last=now;if(game?.phase==='playing'&&!busy){const x=stick.x+Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),y=stick.y+Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup')),n=Math.max(1,Math.hypot(x,y));game.input={x:x/n,y:y/n};acc+=dt*Number($('speed').value);let steps=0;while(acc>=.025&&steps++<10){game.update(.025);fx.update(game);acc-=.025;}}elapsed+=dt;if(elapsed>.1){elapsed=0;hud();}draw(dt);requestAnimationFrame(frame);}
  renderSettings();start();requestAnimationFrame(frame);
 })();

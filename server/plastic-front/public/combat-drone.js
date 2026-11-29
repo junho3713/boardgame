@@ -47,6 +47,11 @@ function install({FrontGame}){
   a.droneDockAt=this.time;
   b.hp=0;b.merged=true;
   this.effects.push({kind:'droneDock',from,face:b.aimFace??b.face??0,star:rank(a),x:a.x,y:a.y,t:.46,max:.46,team:0});
+  const captain=this.commander(0);
+  if(captain.awaitingDroneAwakening&&this.evolved[multi]){
+   delete captain.awaitingDroneAwakening;
+   this.awakeningImpact(a);
+  }
   this.notify('toast','전술 멀티드론 · '+'★'.repeat(rank(a))+' 도킹 합체');
   return a;
  };
@@ -72,7 +77,7 @@ function install({FrontGame}){
   if(!integrated){
    const angle=this.formationFacing+Math.sin(now*1.25+u.id)*.85;
    const goal={x:leader.x+Math.cos(angle)*88,y:leader.y+Math.sin(angle)*88};
-   if(distance(u,goal)>10)this.move(u,goal.x-u.x,goal.y-u.y,dt,this.usesBasicCombatRules()?this.squadFollowSpeed(u,goal,s.speed):s.speed);
+   if(distance(u,goal)>10)this.move(u,goal.x-u.x,goal.y-u.y,dt,(this.usesBasicCombatRules()||this.time<(leader.rollRallyUntil||0))?this.squadFollowSpeed(u,goal,s.speed):s.speed);
   }
   const angle=this.manualAimAngle(u,aimPoint);
   const direct=angle===null?null:this.commandFirePoint(u,s.range,angle);

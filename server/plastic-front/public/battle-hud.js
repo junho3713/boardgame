@@ -36,7 +36,23 @@
   const names=items=>items.map(({name,level})=>name+' '+level+'단계').join(', ');
   button.setAttribute('aria-label',[troops.length?'병과 '+names(troops):'',stats.length?'스탯 '+names(stats):'','분대 강화 상세 열기'].filter(Boolean).join('. '));
  }
- root.FrontBattleHud={renderUpgrades};
+ let lastSynergies;
+ function renderMiniSynergies(synergies){
+  const list=$('miniSynergyHud'),key=synergies.map(s=>s.id).join(',');
+  if(key===lastSynergies)return;
+  lastSynergies=key;
+  list.hidden=!synergies.length;
+  list.replaceChildren(...synergies.map(({name,icon,description})=>{
+   const chip=doc.createElement('li'),mark=doc.createElement('span'),tip=doc.createElement('span');
+   chip.tabIndex=0;
+   chip.setAttribute('aria-label',name+' · '+description);
+   mark.className='mini-synergy-icon';mark.setAttribute('aria-hidden','true');mark.textContent=icon;
+   tip.className='mini-synergy-tip';tip.textContent=description;
+   chip.append(mark,name,tip);
+   return chip;
+  }));
+ }
+ root.FrontBattleHud={renderUpgrades,renderMiniSynergies};
  $('hudBuildBtn').addEventListener('click',()=>root.dispatchEvent(new root.CustomEvent('front-hud-open',{detail:'battleSquadOverlay'})));
  const count=$('unitCount');if(count){const sync=()=>{$('hudUnitCount').textContent=count.textContent.replace(/\s*UNITS/i,'');};new root.MutationObserver(sync).observe(count,{childList:true,characterData:true,subtree:true});sync();}
  const fieldFullscreen=$('fullscreenBtn');if(fieldFullscreen){fieldFullscreen.classList.remove('field-fullscreen');fieldFullscreen.classList.add('hud-menu-fullscreen');menu.append(fieldFullscreen);}

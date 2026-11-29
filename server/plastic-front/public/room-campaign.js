@@ -86,6 +86,7 @@ const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),clamp=(v,a,b)=>Math.max(a,Math.min(b,
 const baseEnemyScaling={hp:1,damage:1};
 
 const meleeWaveTypes=new Set(['bombBug','ant','bayonet','bladeGuard','stagBeetle','rhinoBeetle']);
+const assaultFrontline={from:480,chance:.8,types:new Set(['rifle','machinegun','sniper','acidBeetle','butterfly','bikeRaider'])};
 const ordinaryRotation=Object.freeze(['mixed','ants','troops']);
 
 // One encounter is shared by all battlefields. Only the batch for the current tick is mutable.
@@ -116,7 +117,7 @@ class TroopEncounter{
   if(!type)return 0;
   const spawnedSoFar=batch.startCount+slot,lanes=config.surges.lanes;
   const lane=plan.surge?lanes[(slot+spawnedSoFar)%lanes.length]:null;
-  const count=this.spawnType(batch,type,lane);
+  const count=this.spawnType(batch,game.roomWaveFrontlineType(type),lane);
   if(!count)batch.retry=true;
   return count;
  }
@@ -492,6 +493,15 @@ const methods={
   if(!opening&&beat.density>=.6&&!recovering)plan.count+=portal?7:5;
   return plan;
  },
+ roomWaveFrontlineType(type){
+  const r=assaultFrontline;
+  if(!r.types.has(type)||this.time<r.from||this.time>=rotation.finalAt||this.coop||
+     !this.roomCampaign?.rotation||!this.usesBasicCombatRules()||this.time<this.roomCampaign.recoveryUntil)return type;
+  const roll=this.random();
+  if(roll>=r.chance)return type;
+  // Exchange an existing one-unit slot for a close-range attacker.
+  return roll<r.chance/2?'bayonet':'bladeGuard';
+ },
  spawnRoomEnemy(type,lane=null,entry=null){
   type=this.captainStackEnemyType(type);
   const r=config.insects.opening,opening=entry?.openingAntPack&&this.time>=r.at&&this.time<r.until&&!this.roomCampaign.openingAntWave&&this.roomEnemyCount(null,true)<this.roomWaveCap();
@@ -615,7 +625,7 @@ const methods={
   for(let i=0;i<extra;i++){
    const cursor=s.weakWaveCursor||0,type=antOnly?'ant':r.types[cursor%r.types.length];
    if(this.captainStackExcludesEnemy(type)){s.weakWaveCursor=cursor+1;continue;}
-   const u=this.spawnRoomEnemy(type);if(!u)break;
+   const u=this.spawnRoomEnemy(this.roomWaveFrontlineType(type));if(!u)break;
    u.weakReinforcement=true;s.weakWaveCursor=cursor+1;s.spawned++;
   }
  },
