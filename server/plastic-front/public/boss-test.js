@@ -69,7 +69,9 @@ function draw(){
   ctx.save();FrontTacticalRollView.pose(ctx,u,game.time,game.reducedMotion);drawModel();ctx.restore();if(u.hp<=0){ctx.restore();continue;}
   FrontBubbleOctopusView.shieldCast(ctx,u,game.time);
   if(u.type==='leader'){ctx.strokeStyle='#edffd3aa';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(0,0,24,14,0,0,Math.PI*2);ctx.stroke();}
-  const bar=u.type==='medic'&&u.appearance==='rina'?-78:-69;ctx.fillStyle='#213b2b';ctx.fillRect(-17,bar,34,4);ctx.fillStyle='#b9e7a5';ctx.fillRect(-17,bar,34*u.hp/u.maxHp,4);ctx.restore();
+  const bar=u.type==='medic'&&u.appearance==='rina'?-78:-69;ctx.fillStyle='#213b2b';ctx.fillRect(-17,bar,34,4);ctx.fillStyle='#b9e7a5';ctx.fillRect(-17,bar,34*u.hp/u.maxHp,4);
+  if(u===c)FrontTacticalRollView.cooldownBar(ctx,u,game.time,{x:-17,y:bar+5,width:34,blocked:game.rollBlocked(u)});
+  ctx.restore();
  }
  window.FrontRosterArt?.field(ctx,game);
  for(const shot of game.shots)fx.drawShot(ctx,shot,game.evolved[shot.source.type]);for(const shell of game.mortarShells)fx.drawMortar(ctx,shell,game.time);for(const e of game.effects)fx.drawEvent(ctx,e);window.FrontRadioArt?.turrets(ctx,game);fx.drawParticles(ctx);window.FrontRosterArt?.results(ctx,game);fx.drawStunStatuses(ctx,game);view.health(ctx,game);FrontHitFeedback.screenFlash(ctx,game);view.warnings(ctx,game,'warnings');

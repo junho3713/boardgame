@@ -33,6 +33,7 @@ const CAPTAIN_STACK_SNIPER={track:.3,dodge:1};
 const COMMANDER_REVIVAL={delay:5,protection:3};
 const BASIC_COMBAT={projectile:.2,pattern:.1,hitProtection:.25,sacrificeHealth:.55,sacrificeProtection:1.5,followSpeed:1.45};
 const TACTICAL_ROLL={duration:.22,distance:130,cooldown:4,rally:1.2,followSpeed:1.8};
+root.FrontTacticalRollRules=TACTICAL_ROLL;
 const PATTERN_ENEMIES=new Set(['assassin','ninjaAssassin','kraken','bombBug','bikeRaider','pirateCannon','lucky','artillery']);
 const GUARDIANS={range:460,mageHp:560,mageRate:6,mageDamage:18,windup:2,radius:145,root:2,laserHp:1500,laserDamage:40,laserTick:.2,respawnDelay:60,shieldNotice:.8,shieldRaise:.18,shieldHold:.35,lessonRange:650,lessonBannerTime:5,laserWindup:0,laserRate:0};
 const INSECTS={bomb:{trigger:65,radius:140,windup:.9,maxHpDamage:.25},spray:{windup:.3,flight:.4,radius:34}};

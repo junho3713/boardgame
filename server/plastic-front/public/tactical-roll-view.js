@@ -1,7 +1,7 @@
 /* Render in world units, with the origin at the captain's feet. */
 (function(root){
  'use strict';
- const duration=.22;
+ const {duration,cooldown}=root.FrontTacticalRollRules;
  function curled(ctx,step,direction){
   const wave=Math.sin(Math.PI*step);
   ctx.translate(0,-16-5*wave);
@@ -39,5 +39,23 @@
   }
   ctx.restore();
  }
- root.FrontTacticalRollView={pose,trail};
+ function cooldownBar(ctx,captain,now,{x,y,width,blocked=false}){
+  const remaining=(captain.rollReadyAt||0)-now;
+  const ready=remaining<=1e-8;
+  const charge=ready?1:Math.max(0,1-remaining/cooldown);
+  ctx.save();
+  // The co-op team tint belongs to the figurine. Both players read the same blue gauge.
+  ctx.filter='none';
+  ctx.fillStyle='#101d2b';ctx.fillRect(x-1,y,width+2,5);
+  ctx.fillStyle='#223c54';ctx.fillRect(x,y+1,width,3);
+  if(charge>0){
+   const fill=width*charge;
+   ctx.fillStyle=blocked?'#698499':ready?'#45baff':'#278deb';
+   ctx.fillRect(x,y+1,fill,3);
+   ctx.fillStyle=blocked?'#91a4b0':ready?'#b4edff':'#70c4ff';
+   ctx.fillRect(x,y+1,fill,1);
+  }
+  ctx.restore();
+ }
+ root.FrontTacticalRollView={pose,trail,cooldownBar};
 })(typeof window==='undefined'?globalThis:window);

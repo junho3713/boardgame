@@ -63,6 +63,7 @@
   const bar=FrontBubbleOctopusView.healthBarLayout(u.hp,u.maxHp,shieldHp);
   c.fillStyle='#18362c';c.fillRect(left,y,w*bar.track,4);
   c.fillStyle=FrontBubbleOctopusView.healthPaint(c,bar,left,w,u.team?'#f1b37b':'#b8de9f');c.fillRect(left,y,w*bar.filled,4);
+  if(u.type==='leader'&&u===game.commander(0))FrontTacticalRollView.cooldownBar(c,u,game.time,{x:left,y:y+5,width:w,blocked:game.rollBlocked(u)});
   if(u.boss)text(api.ENEMIES[u.type],u.x,y-8,'#ffdda1',10);
   else if(u===game.actor){text(game.stats(u).name+' '+ '★'.repeat(u.star||1),u.x,y-8,'#ffe7a4');}
  }

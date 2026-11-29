@@ -1050,6 +1050,7 @@ function drawUnitRaw(u,mine=true){
    const left=u.x-w/2,bar=window.FrontBubbleOctopusView.healthBarLayout(u.hp,u.maxHp,shieldHp);
    const fill=window.FrontBubbleOctopusView.healthPaint(ctx,bar,left,w,u.boss?'#e6af57':t?'#e0a184':'#dceca2');
    rr(ctx,left-1,y-1,w*bar.track+2,6,2,'#172a20aa');rr(ctx,left,y,w*bar.track,4,2,'#293d2d88');rr(ctx,left,y,w*bar.filled,4,2,fill);
+   if(t===0&&u.type==='leader'&&!autoPilot)window.FrontTacticalRollView.cooldownBar(ctx,u,game.time,{x:left,y:y+6,width:w,blocked:game.rollBlocked(u)});
   }
   if(u.star>=2){text(ctx,'★'.repeat(u.star),u.x,y-6,12,u.star===3?'#ffd36c':'#ffe4a0');}
  }
@@ -1077,15 +1078,16 @@ function drawCaptainStack(leader){
  const label=(top.star>=2?'★'.repeat(top.star)+' ':'')+(types[top.type]?.name||'지휘관');
  ctx.font='bold 11px sans-serif';
  const w=Math.max(106,Math.ceil(ctx.measureText(label).width)+42),left=-w/2;
- rr(ctx,left-3,-4,w+6,26,4,'#14211ff0');
+ rr(ctx,left-3,-4,w+6,32,4,'#14211ff0');
  rr(ctx,left,0,w,7,2,stackColor(lines[1]));rr(ctx,left,0,w,7,2,'#07141088');
  const hp=w*clamp(top.hp/top.maxHp,0,1);
  ctx.fillStyle=stackColor(top);ctx.fillRect(left,0,hp,7);
  if(hp>0&&hp<w){ctx.fillStyle='#fff4d4';ctx.fillRect(left+hp-1,0,1,7);}
  const shield=window.FrontSupportDroneView.activeShieldHp(top,time);
  if(shield>0){ctx.fillStyle='#7ef9ee';ctx.fillRect(left,0,w*clamp(shield/top.maxHp,0,1),3);}
- ctx.fillStyle='#f7f3dc';ctx.textAlign='left';ctx.fillText(label,left+32,18);
- ctx.save();ctx.translate(left+15,15);ctx.scale(1+.23*pop,1+.23*pop);ctx.textAlign='center';ctx.fillStyle='#ffd988';ctx.fillText('×'+lines.length,0,3);ctx.restore();
+ window.FrontTacticalRollView.cooldownBar(ctx,leader,time,{x:left,y:9,width:w,blocked:game.rollBlocked(leader)});
+ ctx.fillStyle='#f7f3dc';ctx.textAlign='left';ctx.fillText(label,left+32,24);
+ ctx.save();ctx.translate(left+15,21);ctx.scale(1+.23*pop,1+.23*pop);ctx.textAlign='center';ctx.fillStyle='#ffd988';ctx.fillText('×'+lines.length,0,3);ctx.restore();
  if(motion&&broken>=0&&broken<.35){ctx.globalAlpha=1-broken/.35;ctx.fillStyle='#ffe6ac';for(const side of [-1,1])for(let i=1;i<=3;i++)ctx.fillRect(side*(w/2+i*broken*17),2-i*broken*10,2,3);}
  ctx.restore();
 }
