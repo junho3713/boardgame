@@ -6,7 +6,7 @@ const FORCED_BOSS_SLOTS=[2,3];
 const rotation={
  pools:[['stagBeetle','bayonetCaptain','bladeGuard','rhinoBeetle'],['ninjaAssassin','kraken','bikeRaider','hornet']],
  slots:[{at:240,hp:4400,damage:48,gold:80,xp:38},{at:360,hp:9360,damage:64,gold:90,xp:48},
-  {at:480,hp:18240,damage:80,gold:100,xp:58},{at:600,hp:29760,damage:100,gold:110,xp:68}],
+  {at:480,hp:18240,damage:80,soloDamage:160,gold:100,xp:58},{at:600,hp:29760,damage:100,soloDamage:190,gold:110,xp:68}],
  traits:{stagBeetle:[1.05,.95],bayonetCaptain:[.95,1.05],bladeGuard:[1,1],rhinoBeetle:[1.15,.95],
   ninjaAssassin:[.95,1.1],kraken:[2.75,1],bikeRaider:[.9,1.1],hornet:[1,1.05]},
  extra:{kraken:{type:'kraken',name:'크라켄'},ninjaAssassin:{type:'ninjaAssassin',name:'닌자 어쌔신 피규어'}},
@@ -711,8 +711,10 @@ const methods={
   const unit=this.addUnit(2,type,point.x,point.y,true);
   Object.assign(unit,{boss:true,bossName:entry.name,bossPattern:entry.pattern,assault:true,finalBoss:final,bossRushPair:group,bossNumber:preview?null:++this.bossState.spawned});
   if(slotIndex!==null){
-   const slot=rotation.slots[slotIndex],trait=rotation.traits[type],scale=preview?config.miniBoss.hp:1;
-   Object.assign(unit,{rotationSlot:slotIndex,slotHp:this.roomRotationBossHp(type,slot,preview),slotDamage:slot.damage*trait[1]*scale});
+   const slot=rotation.slots[slotIndex],trait=rotation.traits[type],scale=preview?config.miniBoss.damage:1;
+   // The seven-minute preview still uses the opening difficulty. Lock power when each boss enters.
+   const power=this.isSoloAssaultRotation()&&this.time>=rotation.slots[2].at?(slot.soloDamage??slot.damage):slot.damage;
+   Object.assign(unit,{rotationSlot:slotIndex,slotHp:this.roomRotationBossHp(type,slot,preview),slotDamage:power*trait[1]*scale});
    if(preview)Object.assign(unit,{miniBoss:true,midBossVersion:1,miniBossMinute:(slot.at-60)/60,bossName:'미드 보스 · '+entry.name});
    if(type==='ninjaAssassin')unit.ninjaLives=4;
   }

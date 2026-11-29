@@ -13,6 +13,18 @@ function spawn(g,type,preview=false){
 }
 const copy=g=>unpack(new FrontGame(),JSON.parse(JSON.stringify(pack(g))));
 const countClones=(g,b)=>g.units.filter(u=>u.ninjaOwner===b.id&&u.assassinClone&&u.hp>0).length;
+test('restored encounters retain their original damage while later solo boss slots use current power',()=>{
+ const g=arena(),old=spawn(g,'kraken');
+ old.slotDamage=80; // A checkpoint created before the late-game balance change.
+ const restored=copy(g),active=restored.units.find(u=>u.id===old.id);
+ restored.updateKraken(active,.05,restored.stats(active));
+ assert.equal(restored.stats(active).damage,80);
+ restored.time=600;
+ restored.spawnRoomAssaultBoss('ninjaAssassin',null,3);
+ const ninja=restored.units.find(u=>u.rotationSlot===3&&!u.assassinClone);
+ assert.equal(ninja.slotDamage,190*1.1);
+ assert.ok(restored.units.filter(u=>u.assassinClone).every(u=>u.slotDamage===0));
+});
 test('test switch, relocatable slots, full rotation and saved draws',()=>{
  let state=12345;const random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/2**32);
  const pools=config.rotation.pools,seen=new Set(),orders=new Set();
@@ -31,13 +43,15 @@ for(const stack of [false,true]){
  test('four previews, four formal slots, one star and one 12-minute finale, stack='+stack,()=>{
   const g=arena(stack),plan=g.roomCampaign.rotation,player=g.commander(0);
   const slotHP=[4400,9360,18240,29760];
+  const formalPower=stack?[48,64,80,100]:[48,64,160,190];
+  const previewPower=stack?[48,64,80,100]:[48,64,80,190];
   for(const [i,slot] of config.rotation.slots.entries()){
    for(const mini of [true,false]){
     g.time=slot.at-(mini?60:0);g.updateRoomMission(0);g.updateRoomBosses();
     const b=g.activeBoss();assert.equal(b.type,plan.order[i]);assert.equal(!!b.miniBoss,mini);
     const scale=mini?.3:1,trait=config.rotation.traits[b.type];
     assert.equal(b.maxHp*(b.ninjaLives||1),Math.round(slotHP[i]*trait[0]*scale));
-    assert.equal(g.stats(b).damage,slot.damage*trait[1]*scale);
+    assert.equal(g.stats(b).damage,(mini?previewPower:formalPower)[i]*trait[1]*scale);
     while(b.hp>0){g.damage(b,1e8,player);g.time+=.36;}
    }
   }

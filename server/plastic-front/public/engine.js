@@ -1401,6 +1401,12 @@ class FrontGame{
   }
   if(this.isSwordCommander(source)&&source.hp>0&&target.team!==source.team&&target!==source)this.heal(source,Math.max(0,previousHp-target.hp)*.1);
   const dealt=previousHp-target.hp;
+  if(dealt>0&&target.hp>0&&basicLeader&&source?.boss&&!source.miniBoss&&!source.assassinClone&&
+     (source.finalBoss||source.rotationSlot>=2)&&this.isSoloAssaultRotation()){
+   // A shielded or dodged strike leaves recovery intact. Medic cleanse also clears boss wounds.
+   target.healingReductionUntil=Math.max(target.healingReductionUntil||0,this.time+BUTTERFLY.duration);
+   this.effects.push({kind:'healingWeaken',x:target.x,y:target.y,t:.9,max:.9,team:0});
+  }
   if(target.type==='ninjaAssassin'&&this.ninjaBossWounded(target,dealt))return;
   if(target.type==='assassin'){
    this.assassinWounded(target,dealt);

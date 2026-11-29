@@ -22,6 +22,53 @@ function soldier(game,type='rifle',star=1){
  return unit;
 }
 
+test('late assault boss hits halve captain healing for six simulation seconds and evolved medic cleanse restores it',()=>{
+ for(const source of [
+  {team:2,type:'kraken',boss:true,rotationSlot:2},
+  {team:2,type:'ninjaAssassin',boss:true,rotationSlot:3},
+  {team:2,type:'swordEmpress',boss:true,finalBoss:true}
+ ]){
+  const g=scene(),c=g.commander(0),medic=soldier(g,'medic');c.hp=c.maxHp*.5;
+  g.damage(c,20,source,'pattern');
+  near(c.healingReductionUntil,g.time+6);near(g.heal(c,20,medic),10);
+  g.time+=5.99;near(g.heal(c,20,medic),10);
+  g.time=c.healingReductionUntil;near(g.heal(c,20,medic),20);
+  g.damage(c,20,source,'pattern');g.time+=1;
+  g.evolved.medic=true;medic.nextCleanseAt=g.time+.5;
+  g.updateMedicCleanses();assert.equal(g.hasCleansableStatus(c),true);
+  g.time=medic.nextCleanseAt;g.updateMedicCleanses();assert.equal(g.hasCleansableStatus(c),false);
+  near(g.heal(c,20,medic),20);
+ }
+});
+
+test('fully shielded hits, i-frames, and a ninja clone projectile do not wound the captain',()=>{
+ const g=scene(),c=g.commander(0);
+ g.spawnRoomAssaultBoss('ninjaAssassin',undefined,3);
+ const boss=g.activeBoss(),clone=g.units.find(u=>u.ninjaOwner===boss.id&&u.assassinClone);
+ assert.ok(clone);
+ const putStar=u=>{g.roomCampaign.rotation.hazards=[{kind:'star',source:u,x:c.x-35,y:c.y,angle:0,stage:'out',left:345,hit:[]}];g.updateRotationHazards(.18);};
+ const hp=c.hp;c.droneShield={hp:30,maxHp:30,until:g.time+10};
+ putStar(clone);assert.equal(c.hp,hp);assert.equal(c.droneShield.hp,30);near(g.healingMultiplier(c),1);
+ c.reviveProtectionUntil=g.time+1;
+ putStar(boss);assert.equal(c.hp,hp);assert.equal(c.droneShield.hp,30);near(g.healingMultiplier(c),1);
+ g.time+=1.1;
+ g.damage(c,5,boss,'pattern');assert.equal(c.hp,hp);assert.ok(c.droneShield.hp<30);near(g.healingMultiplier(c),1);
+ g.time+=.26;putStar(boss);assert.ok(c.hp<hp);near(g.healingMultiplier(c),.5);
+});
+
+test('boss recovery penalty is limited to the captain in regular solo rotation assault',()=>{
+ const source={team:2,type:'kraken',boss:true,rotationSlot:2};
+ const g=scene(),c=g.commander(0),ally=soldier(g);
+ g.damage(ally,40,source,'pattern');assert.ok(ally.hp<ally.maxHp);near(g.healingMultiplier(ally),1);
+ for(const changes of [{miniBoss:true},{rotationSlot:1},{boss:false}]){
+  g.time+=1;g.damage(c,20,{...source,...changes},'pattern');near(g.healingMultiplier(c),1);
+ }
+ for(const mode of [scene({stack:true}),scene({coop:true}),scene()]){
+  if(!mode.captainStackHpMode&&!mode.coop)mode.roomCampaign.endless=true;
+  const captain=mode.commander(0);mode.damage(captain,20,source,'pattern');near(mode.healingMultiplier(captain),1);
+ }
+});
+
 test('separate health bars receive full melee, 20 percent ranged and 10 percent pattern damage with normal armor',()=>{
  const game=scene(),captain=game.commander(0),unit=soldier(game,'tank');
  for(const [source,fraction] of [[ant,1],[{team:2,type:'rifle'},.2],[{team:2,type:'sniper'},.2],
