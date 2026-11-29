@@ -8,7 +8,7 @@ const rotation={
  slots:[{at:240,hp:4400,damage:48,gold:80,xp:38},{at:360,hp:9360,damage:64,gold:90,xp:48},
   {at:480,hp:18240,damage:80,soloDamage:160,gold:100,xp:58},{at:600,hp:29760,damage:100,soloDamage:190,gold:110,xp:68}],
  traits:{stagBeetle:[1.05,.95],bayonetCaptain:[.95,1.05],bladeGuard:[1,1],rhinoBeetle:[1.15,.95],
-  ninjaAssassin:[.95,1.1],kraken:[2.75,1],bikeRaider:[.9,1.1],hornet:[1,1.05]},
+  ninjaAssassin:[1.425,1.1],kraken:[3.85,1],bikeRaider:[.9,1.1],hornet:[1,1.05]},
  extra:{kraken:{type:'kraken',name:'크라켄'},ninjaAssassin:{type:'ninjaAssassin',name:'닌자 어쌔신 피규어'}},
  finalAt:720,finalHp:300000,overloadAt:540,starSlot:2
 };
@@ -452,10 +452,10 @@ const methods={
  },
  roomEnemyCount(type=null,opening=false){return this.units.filter(u=>u.hp>0&&(u.type!=='assassin'||type==='assassin'&&!u.assassinClone)&&u.team!==0&&!u.boss&&!u.fixedGuard&&!u.roomGarrison&&u.type!=='artillery'&&(!opening||!u.roadCaptain)&&(!type||u.type===type)).length;},
  roomWaveCap(){if(this.roomFever()||this.roomCampaign?.endless)return config.assault.cap;const boss=this.units.some(u=>u.boss&&!u.miniBoss&&!u.roadCaptain&&u.hp>0),base=this.time>=config.bossRush.from?config.bossRush.troops[boss?'boss':'between'].cap:this.roomPhase().cap;return base+(boss?0:this.evolutionPace().capExtra);},
- roomEnemyTypeCap(type){const row=config.openingCaps.find(r=>this.time<r.until);return Math.min(config.caps[type]??Infinity,row?.[type]??Infinity);},
+ roomEnemyTypeCap(type){type=this.enemyRosterType(type);const row=config.openingCaps.find(r=>this.time<r.until);return Math.min(config.caps[type]??Infinity,row?.[type]??Infinity);},
  roomBombCap(){const r=config.insects.bombSpawn;return this.time<r.earlyUntil?r.earlyCap:r.cap;},
  roomEnemyReady(type){
-  type=this.captainStackEnemyType(type);
+  type=this.enemyRosterType(type);
   if(this.captainStackExcludesEnemy(type))return false;
   if(type==='pirateCannon')return this.pirateReinforcementReady();
   if(type==='bubbleOctopus')return this.octopusReinforcementReady();
@@ -467,7 +467,7 @@ const methods={
   if(this.time<(config.introductions[type]||0)||type==='sniper'&&this.enemySniperCount()>=2)return false;
   return !config.insects.intervals[type]||this.time>=Math.max(config.insects.from,this.roomCampaign?.insectNext?.[type]||0);
  },
- roomCanSpawn(type){type=this.captainStackEnemyType(type);return this.roomEnemyReady(type)&&this.roomEnemyCount()<this.roomWaveCap()&&this.roomEnemyCount(type)<this.roomEnemyTypeCap(type);},
+ roomCanSpawn(type){type=this.enemyRosterType(type);return this.roomEnemyReady(type)&&this.roomEnemyCount()<this.roomWaveCap()&&this.roomEnemyCount(type)<this.roomEnemyTypeCap(type);},
  roomWavePlan(){
   if(this.roomFever()||this.roomCampaign?.endless)return {count:config.assault.batch,interval:config.assault.interval,surge:false,forced:[]};
   const p=this.roomPhase(),beat=this.roomBeat(),s=this.roomCampaign,r=config.surges;
@@ -517,7 +517,7 @@ const methods={
   return roll<r.chance/2?'bayonet':'bladeGuard';
  },
  spawnRoomEnemy(type,lane=null,entry=null){
-  type=this.captainStackEnemyType(type);
+  type=this.enemyRosterType(type);
   const r=config.insects.opening,opening=entry?.openingAntPack&&this.time>=r.at&&this.time<r.until&&!this.roomCampaign.openingAntWave&&this.roomEnemyCount(null,true)<this.roomWaveCap();
   if(!(opening?this.roomEnemyReady(type):this.roomCanSpawn(type)))return null;
   const cursor=this.roomCampaign.entryCursor||0,p=entry||this.roomEntry(this.serial+1+(lane||0)*3,55,cursor%4);
@@ -594,7 +594,7 @@ const methods={
   if(this.time<(s.nextTankAttemptAt||0))return;
   const slot=config.tanks.findIndex((at,i)=>!s.tanksDone[i]&&this.time>=at);if(slot<0)return;
   const u=this.spawnRoomEnemy('crimsonAce');s.nextTankAttemptAt=this.time+(u?.5:1);if(!u)return;
-  u.roomTankSlot=slot;s.tanksDone[slot]=true;s.tankSpawned++;this.notify('toast',`적 전차 증원 ${s.tankSpawned}/${config.tanks.length} · 화면 밖에서 접근`);
+  u.roomTankSlot=slot;s.tanksDone[slot]=true;s.tankSpawned++;this.notify('toast',`진홍전차 증원 ${s.tankSpawned}/${config.tanks.length} · 화면 밖에서 접근`);
  },
  updateRoomWaves(){
   if(this.phase!=='playing')return;this.upgradeRoomCampaign();const s=this.roomCampaign,plan=this.roomWavePlan();

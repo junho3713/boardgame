@@ -321,10 +321,10 @@ test('captain stack substitutes Crimson Aces for enemy tanks on spawn and restor
   assert.equal(g.addUnit(0,'tank',c.x+90,c.y).type,'tank');
  }
  const g=battle(false),c=g.commander(0),enemy=g.addUnit(2,'tank',c.x-150,c.y),ally=g.addUnit(0,'tank',c.x-90,c.y);
- enemy.hp=enemy.maxHp*.4;const legacy=pack(g);
+ Object.assign(enemy,{type:'tank',hp:240,maxHp:600});const legacy=pack(g);
  legacy.fields.captainStackHpMode=true;
  const resumed=unpack(battle(true),legacy),replacement=resumed.units.find(u=>u.id===enemy.id);
  assert.equal(replacement.type,'crimsonAce');assert(Math.abs(replacement.hp/replacement.maxHp-.4)<1e-9);
  assert.equal(resumed.units.find(u=>u.id===ally.id).type,'tank');
- assert.equal(g.spawnRoomEnemy('tank',null,{x:c.x-350,y:c.y-230,entrySide:1}).type,'tank');
+ assert.equal(g.spawnRoomEnemy('tank',null,{x:c.x-350,y:c.y-230,entrySide:1}).type,'crimsonAce');
 });

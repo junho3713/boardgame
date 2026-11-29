@@ -3,7 +3,7 @@
 const TAU=Math.PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const enhancedFaces=roll=>roll.bossKillerAvailable||roll.kind==='bossKiller'?['glue','mine','spray','missiles','bossKiller']:['glue','mine','spray','missiles'];
 const luckyResultNames={glue:'접착탄',mine:'섬광탄',spray:'살포',missiles:'777',bossKiller:'보스킬러'};
-const hostileEffectKinds=new Set(['bossSlashWarn','bossDiveWarn','bossBarrageWarn','butterflyWarn','butterflyWind','bayonetWarn','bladeSlash','sting','tracer','luckyGlueThrow','luckySpray','waterColumn','bubbleFoamImpact','ninjaCut']);
+const hostileEffectKinds=new Set(['bossSlashWarn','bossDiveWarn','bossBarrageWarn','butterflyWarn','butterflyWind','bayonetWarn','bladeSlash','sting','tracer','luckyGlueThrow','luckySpray','waterColumn','bubbleFoamImpact','ninjaSmokeBomb','ninjaCut']);
 class FrontEffects{
  static isHostileThreat(e){return e.team!==0&&hostileEffectKinds.has(e.kind);}
  constructor({budget=360,textures=null,weaponPoint=null}={}){this.budget=budget;this.textures=textures||this.makeTextures();this.weaponPoint=weaponPoint;this.reset();this.stickyAsset();this.cleanseAsset();this.healingReductionAsset();}

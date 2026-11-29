@@ -5,7 +5,7 @@
 const TAU=Math.PI*2,dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const NINJA_BURST={warning:.5,count:6};
 const bearing=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
-const WATER={period:310,wet:216,width:28,speed:850,bombRadius:52,motion:tideMotion};
+const WATER={period:310,wet:216,width:28,speed:850,warning:1.5,bombRadius:52,motion:tideMotion};
 // Integrating the speed between keys gives the position of the same crest
 // used by the renderer and the swept hit test. Impact is the fourth key.
 const tideKeys=makeTideProfile([[.22,295],[.98,145],[.42,690],[.48,WATER.speed]]);
@@ -113,14 +113,13 @@ function startWave(g,u,again,previousDirection){
  const b=g.bounds(),horizontal=direction%2===0,sign=direction<2?1:-1,length=horizontal?b.width:b.height;
  const view=g.viewport,span=Math.min(length,horizontal?view?.width||1200:view?.height||860);
  const half=span/2,center=view?(horizontal?g.camera.x:g.camera.y):horizontal?captain.x:captain.y-.16*span;
- const viewCenter=Math.max(half,Math.min(length-half,center)),crestAt=viewCenter-sign*span*.35;
- const riseSpeed=Math.min(330,span*.38),impactSpeed=Math.min(750,span*.55);
+ const viewCenter=Math.max(half,Math.min(length-half,center)),origin=viewCenter-sign*half,end=viewCenter+sign*half;
+ // The first visible rise lasts .58s at the mean of riseSpeed and riseSpeed/2, and crests 15% across the view.
+ const riseSpeed=span*.15/(.58*.75),impactSpeed=Math.min(750,span*.55);
  const profile=makeTideProfile([[.22,riseSpeed],[.58,riseSpeed*.5],[.24,impactSpeed],[.32,WATER.speed]]);
- const [,riseStart,crest,landing]=profile,breakAt=crestAt+sign*(landing.distance-crest.distance),edge=sign>0?0:length;
- // Lock the camera position at cast time so the wave does not chase panning players.
- const front=edge+sign*Math.min(0,(breakAt-edge)*sign+riseStart.distance-landing.distance);
+ const [,riseStart,,landing]=profile,breakAt=origin+sign*(landing.distance-riseStart.distance);
  hazards(g).push({kind:'tide',source:u,direction,horizontal,sign,length,offset:g.random()*WATER.period,
-  start:g.time+1.2,front,breakAt,profile,again,hit:[]});
+  warnAt:g.time,start:g.time+WATER.warning,origin,end,front:origin,breakAt,profile,again,hit:[]});
 }
 function bombs(g,u,c){
  const count=u.hp<=u.maxHp*.5?5:4,angle=g.random()*TAU;
@@ -231,9 +230,10 @@ function install({FrontGame}){
     u.assassinReleasedAt=now;
    }else if(a.phase==='hide'){
     const point=place(this,c,(c.moveFace??c.face??0)+Math.PI+(u.ninjaIndex%2?.45:-.25),38);
-    Object.assign(a,{phase:'cross',point,until:now+.55});u.assassinHiddenUntil=a.until;return;
+    Object.assign(a,{phase:'cross',point,angle:bearing(point,c),until:now+.55});u.assassinHiddenUntil=a.until;return;
    }else if(a.phase==='cross'){
-    Object.assign(u,a.point);fx(this,'ninjaCut',u,.32,{clone:!!u.assassinClone,angle:a.angle});
+    Object.assign(u,a.point);u.face=a.angle;u.ninjaStrikeAt=now;
+    fx(this,'ninjaCut',u,.38,{clone:!!u.assassinClone,angle:a.angle,mini:!!body.miniBoss});
     for(const t of validVictims(this,u))if(dist(u,t)<=58+this.collisionRadius(t))strike(this,u,t,s.damage*1.65);
    }
    u.assassinAction=null;return;
@@ -246,7 +246,10 @@ function install({FrontGame}){
    u.face=angle;
    if(turn===0)u.assassinAction={phase:'throw',angle,aimX:c.x,aimY:c.y,until:now+.45};
    if(turn===1)u.assassinAction={phase:'warn',angle,length:Math.min(440,dist(u,c)+40),until:now+.7};
-   if(turn===2){u.assassinAction={phase:'hide',angle,until:now+.8};smokeHide(this,u,.8);}
+   if(turn===2){
+    u.assassinAction={phase:'hide',angle,until:now+.8};u.assassinHiddenUntil=u.assassinAction.until;
+    fx(this,'ninjaSmokeBomb',u,.8,{angle,mini:!!body.miniBoss});
+   }
    return;
   }
   const goal=place(this,c,body.ninjaAxis+u.ninjaIndex*Math.PI/2+.26*Math.sin(now*.55),225);
@@ -254,11 +257,6 @@ function install({FrontGame}){
   u.face=angle;
  };
  p.updateKraken=function(u,dt,s){
-  const slot=root.FrontRoomCampaign.config.rotation.slots[u.rotationSlot];
-  if(slot){
-   const hp=this.roomRotationBossHp(u.type,slot,u.miniBoss);
-   if(u.maxHp!==hp){u.hp*=hp/Math.max(1,u.maxHp);u.slotHp=u.maxHp=hp;}
-  }
   const c=this.nearestStackCaptain(u);if(!c)return;
   const now=this.time,enraged=u.hp<=u.maxHp*.5,rate=enraged?.8:1;
   if(!u.krakenClock)u.krakenClock={shield:now+1.5,foam:now+2.2,water:now+1,move:0};
@@ -287,8 +285,10 @@ function install({FrontGame}){
    let keep=true;
    if(h.kind==='windmill'||h.kind==='star')keep=flyStar(this,h,dt);
    else if(h.kind==='tide'&&this.time>=h.start){
-    const old=h.front;
+    const old=h.front,finish=(h.end??(h.sign>0?h.length:0))+h.sign*WATER.width;
     advanceTide(h,Math.min(dt,this.time-h.start));
+    const finished=(h.front-finish)*h.sign>=0;
+    if(finished)h.front=finish;
     if(!h.crashPlayed&&(!Number.isFinite(h.breakAt)||(old-h.breakAt)*h.sign<=0&&(h.front-h.breakAt)*h.sign>=0)){
      h.crashPlayed=true;
      const captain=this.nearestStackCaptain(u)||u;
@@ -299,7 +299,7 @@ function install({FrontGame}){
      if(h.hit.includes(t.id)||!waterLane(cross,h.offset)||along<Math.min(old,h.front)-WATER.width||along>Math.max(old,h.front)+WATER.width)continue;
      h.hit.push(t.id);krakenStrike(this,h,t,u.slotDamage*1.5,{angle:h.direction*Math.PI/2,travel:148,duration:.34,height:10});
     }
-    if(h.sign>0?h.front>h.length+WATER.width:h.front<-WATER.width){
+    if(finished){
      keep=false;if(h.again)startWave(this,u,false,h.direction);
     }
    }else if((h.kind==='foam'||h.kind==='geyser')&&this.time>=h.at){

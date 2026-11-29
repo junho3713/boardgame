@@ -36,7 +36,7 @@ function kraken(c,u,time,hazards){
  const wave=hazards?.find(h=>h.kind==='tide'&&h.source?.id===u.id&&time<h.start+.65);
  const gathering=hazards?.some(h=>(h.kind==='foam'||h.kind==='geyser')&&h.source?.id===u.id&&time<h.at);
  const shieldAge=time-(u.bubbleInflatedAt??-Infinity),guarding=gathering||shieldAge>=0&&shieldAge<.45;
- const crest=wave&&clamp((time-wave.start+1.2)/1.2),walk=u.walk||0;
+ const crest=wave&&tideWarningProgress(wave,time),walk=u.walk||0;
  const frame=wave?(crest>.35?3:2):guarding?2:stride(walk,0,4);
  const angry=u.hp<=u.maxHp*.5,breath=reduce?.matches?0:Math.sin(time*(angry?4:2.6));
  const shadow=c.createRadialGradient(0,0,2,0,0,54);shadow.addColorStop(0,'#25192aad');shadow.addColorStop(1,'#25192a00');
@@ -56,17 +56,19 @@ function ninja(c,u,time,miniBoss=u.miniBoss){
  const charge=throwing||warn?clamp(1-(action.until-time)/(throwing?.45:.7)):0;
  const burstCharge=burst?clamp(1-(action.until-time)/burstRules.warning):0;
  const release=time-(u.assassinReleasedAt??-Infinity),released=release>=0&&release<.34;
+ const cutAge=time-(u.ninjaStrikeAt??-Infinity),slashing=cutAge>=0&&cutAge<.24;
  const moving=time-(u.assassinStepAt??-Infinity)<.12,walk=u.walk||0;
- const frame=dash?5:throwing?3:warn?0:burst||released?4:moving?stride(walk,1,6):0;
+ const frame=dash||slashing?5:throwing?3:warn?0:burst||released?4:moving?stride(walk,1,6):0;
  const size=(miniBoss?117:137)*figureScale;
  c.save();
- c.scale(facing(u,time),1);
+ c.scale(slashing?(Math.cos(u.face)>0?-1:1):facing(u,time),1);
  if(!reduce?.matches){
   const lift=moving&&!phase?Math.sin(walk*.78)**2:0;
   c.translate(0,-2*lift);
   if(throwing||warn){c.rotate((throwing?.08:-.075)*charge);c.scale(1+.035*charge,1-.065*charge);}
   if(burst){c.rotate(.13*burstCharge);c.translate(5*burstCharge,3*Math.sin(burstCharge*Math.PI));}
   if(released)c.rotate(-.05*(1-release/.34));
+  if(slashing){const follow=1-cutAge/.24;c.translate(-5*follow,2*follow);c.rotate(-.055*follow);}
  }
  c.save();c.globalAlpha*=root.FrontAssassinView.blinkOpacity(u,time);
  stamp(c,ninjaSheet,frame,size);c.restore();
@@ -115,8 +117,12 @@ function loadSurfArt(){
  if(root.requestIdleCallback)root.requestIdleCallback(prepare,{timeout:900});
  else root.setTimeout(prepare,0);
 }
+function tideWarningProgress(h,time){
+ const duration=h.warnAt==null?1.2:h.start-h.warnAt;
+ return clamp(1-(h.start-time)/duration);
+}
 function tideWarning(c,left,right,low,high,h,time){
- const progress=clamp(1-(h.start-time)/1.2),middle=(low+high)/2;
+ const progress=tideWarningProgress(h,time),middle=(low+high)/2;
  c.fillStyle='rgba(56,176,255,'+(.45+.12*progress)+')';c.fillRect(left,low,right-left,high-low);
  c.strokeStyle='#9dddff';c.lineWidth=2;
  c.beginPath();c.moveTo(left,low+1);c.lineTo(right,low+1);c.moveTo(left,high-1);c.lineTo(right,high-1);c.stroke();
@@ -126,6 +132,11 @@ function tideWarning(c,left,right,low,high,h,time){
   c.moveTo(x-8*h.sign,middle-7);c.lineTo(x,middle);c.lineTo(x-8*h.sign,middle+7);
  }
  c.stroke();
+ if(h.origin!=null&&time<h.start){
+  const edge=h.origin+h.sign*4;
+  c.strokeStyle='rgba(203,248,255,'+(.6+.4*progress)+')';c.lineWidth=3;
+  c.beginPath();c.moveTo(edge,low+3);c.lineTo(edge,high-3);c.stroke();
+ }
 }
 let refraction;
 function refractFloor(c,h,mid,phase,terrain,bounds){
@@ -234,10 +245,11 @@ function tide(c,g,h,terrain){
  const crossPos=horizontal?g.camera.y:g.camera.x,crossHalf=(horizontal?view.height:view.width)/2+50;
  const lo=Math.max(0,crossPos-crossHalf),hi=Math.min(cross,crossPos+crossHalf);
  const warning=g.time<h.start;
- // The warning stays on the approaching side while the breaker crosses a large map.
  const crestVisible=!warning&&h.front>=left-225&&h.front<=right+225;
- const warnLeft=warning||h.sign<0?left:Math.max(left,h.front+water.width);
- const warnRight=warning||h.sign>0?right:Math.min(right,h.front-water.width);
+ // New casts lock their warning to the visible sweep. Legacy waves still cross the entire map.
+ const oldWave=h.origin==null||h.end==null;
+ const warnLeft=oldWave?(warning||h.sign<0?left:Math.max(left,h.front+water.width)):Math.max(left,Math.min(h.origin,h.end));
+ const warnRight=oldWave?(warning||h.sign>0?right:Math.min(right,h.front-water.width)):Math.min(right,Math.max(h.origin,h.end));
  if(!crestVisible&&warnRight<=warnLeft)return;
  const motion=crestVisible?water.motion(h):null;
  c.save();if(!horizontal)c.transform(0,1,1,0,0,0);
@@ -245,7 +257,7 @@ function tide(c,g,h,terrain){
   const low=Math.max(0,y),high=Math.min(cross,y+water.wet);
   if(high<=lo||low>=high)continue;
   c.save();c.beginPath();c.rect(left,low,right-left,high-low);c.clip();
-  if(warnRight>warnLeft){
+  if((warning||oldWave)&&warnRight>warnLeft){
    c.save();if(!warning)c.globalAlpha*=.48;
    c.beginPath();c.rect(warnLeft,low,warnRight-warnLeft,high-low);c.clip();
    tideWarning(c,warnLeft,warnRight,low,high,h,g.time);c.restore();
@@ -279,9 +291,17 @@ function ground(c,g,terrain){
    c.restore();continue;
   }
   if(a?.phase!=='cross')continue;
-  const charge=Math.max(0,1-(a.until-g.time)/.55),r=28-10*charge;
-  c.save();c.translate(a.point.x,a.point.y);c.strokeStyle=root.FrontAssassinView.warningColor;c.lineWidth=3+charge*2;
-  c.beginPath();c.moveTo(-r,-r);c.lineTo(r,r);c.moveTo(r,-r);c.lineTo(-r,r);c.stroke();c.restore();
+  const charge=clamp(1-(a.until-g.time)/.55),r=21-8*charge;
+  c.save();c.translate(a.point.x,a.point.y);c.lineCap='round';
+  // The broken circle follows the actual 58px strike radius; the X stays screen-aligned.
+  c.strokeStyle='#e8384e';c.fillStyle='#ed2b4419';c.lineWidth=1.5;
+  c.beginPath();c.arc(0,0,58,0,TAU);c.fill();
+  for(let i=0;i<4;i++){
+   const heading=i*TAU/4;c.beginPath();c.arc(0,0,58,heading-.2-.43*charge,heading+.2+.43*charge);c.stroke();
+  }
+  c.beginPath();c.moveTo(-r,-r);c.lineTo(r,r);c.moveTo(r,-r);c.lineTo(-r,r);
+  c.strokeStyle='#651d31';c.lineWidth=6;c.stroke();
+  c.strokeStyle=root.FrontAssassinView.warningColor;c.lineWidth=3+charge;c.stroke();c.restore();
  }
 }
 function shuriken(c,x,y,spin,radius,clone){
@@ -316,8 +336,87 @@ function air(c,g){
   c.restore();
  }
 }
+let puffArt;
+function inkPuffArt(){
+ if(puffArt)return puffArt;
+ const image=document.createElement('canvas');image.width=image.height=80;
+ const ink=image.getContext('2d');
+ const lobes=[[39,47,27],[23,43,18],[36,31,20],[54,36,16],[58,49,14]];
+ for(const [x,y,r] of lobes){
+  const g=ink.createRadialGradient(x-r*.3,y-r*.4,r*.13,x,y,r);
+  g.addColorStop(0,'#b6aebc');g.addColorStop(.53,'#887c90');g.addColorStop(.85,'#62566c');g.addColorStop(1,'#574c5e00');
+  oval(ink,x,y,r,r,g);
+ }
+ puffArt=image;return image;
+}
+function smokeBomb(c,e){
+ const age=e.max-e.t,size=(e.mini?117:137)*figureScale,dx=Math.cos(e.angle),dy=Math.sin(e.angle);
+ const handSide=dx>=0?1:-1,handX=handSide*size*.19,handY=-size*.66;
+ const landX=handSide*11+dx*31,landY=dy*22,impact=.34;
+ // The caster is already untargetable; its last throwing pose dissolves inside the smoke.
+ if(age<.48&&ninjaSheet.naturalWidth){
+  c.save();c.globalAlpha*=1-clamp((age-impact)/.14);
+  oval(c,1,2,size*.16,size*.042,'#342b3745');
+  const wind=Math.sin(Math.PI*clamp(age/impact));
+  c.scale(-handSide,1);if(!reduce?.matches)c.rotate(.035*wind);
+  stamp(c,ninjaSheet,age<.11?3:4,size);c.restore();
+ }
+ if(age<impact){
+  const t=clamp((age-.085)/(impact-.085)),z=-handY*(1-t)+24*4*t*(1-t);
+  const x=handX+(landX-handX)*t,y=landY*t;
+  c.save();c.globalAlpha*=.4+.6*t;oval(c,x+2,y,7,2.4,'#332e3a80');c.restore();
+  c.save();c.translate(x,y-z);c.rotate(handSide*(-.42+t*3.6));
+  // Two raised metal hoops and an orange fuse keep the charcoal toy readable on wood.
+  c.fillStyle='#20202a';c.beginPath();c.roundRect(-6.8,-8.8,13.6,17.6,3);c.fill();
+  c.fillStyle='#43414d';c.fillRect(-4.6,-8.1,3,15.6);
+  c.fillStyle='#93909b';c.fillRect(-6.7,-5.9,13.4,1.8);c.fillRect(-6.7,4.2,13.4,1.8);
+  oval(c,0,-8.3,4.6,1.9,'#565460');
+  c.strokeStyle='#cc9256';c.lineWidth=1.9;c.beginPath();c.moveTo(0,-8.6);c.quadraticCurveTo(-1,-13,4,-13);c.stroke();
+  const flare=2+Math.sin(age*110)*.8;
+  c.strokeStyle='#ffc25f';c.lineWidth=1;c.beginPath();c.moveTo(4,-13-flare*2);c.lineTo(4,-13+flare*2);c.moveTo(4-flare*2,-13);c.lineTo(4+flare*2,-13);c.stroke();
+  oval(c,4,-13,flare,flare,'#fff3b9');c.restore();return;
+ }
+ const t=clamp((age-impact)/(e.max-impact)),spread=1-(1-t)**3;
+ c.save();c.translate(landX,landY);
+ if(t<.54){
+  c.save();c.globalAlpha*=1-t/.54;c.strokeStyle='#e7d7c9';c.lineWidth=2.7-2*t;
+  c.beginPath();c.ellipse(0,0,6+43*spread,3+16*spread,0,0,TAU);c.stroke();c.restore();
+ }
+ const puff=inkPuffArt();
+ c.globalAlpha*=(1-clamp((t-.24)/.76))*.91;
+ for(let i=0;i<8;i++){
+  const a=e.seed*.73+i*2.4,side=Math.cos(a),up=Math.sin(a);
+  const x=side*(8+31*spread)-landX*.3*spread,y=up*spread*13-(8+i%4*9)*spread-17*t;
+  const radius=11+18*spread+i%3*2;
+  c.drawImage(puff,x-radius,y-radius,radius*2,radius*2);
+ }
+ c.restore();
+}
+function assassinationCut(c,e,q){
+ const age=e.max-e.t,size=(e.mini?117:137)*figureScale,dx=Math.cos(e.angle),dy=Math.sin(e.angle);
+ if(ninjaSheet.naturalWidth&&!reduce?.matches&&q<.70){
+  c.save();c.globalAlpha*=.24*(1-q/.70);
+  c.translate(-dx*(24+8*q),-dy*(24+8*q));c.scale(dx>=0?-1:1,1);stamp(c,ninjaSheet,5,size);c.restore();
+ }
+ const sweep=1-(1-clamp(age/.17))**2,fade=1-clamp((age-.09)/(e.max-.09));
+ c.save();c.translate(0,-13);c.rotate(e.angle);c.globalAlpha*=fade;
+ c.beginPath();c.rect(-46,-50,22+91*sweep,100);c.clip();
+ c.fillStyle=e.clone?'#93879dbb':'#b31a4cba';
+ c.beginPath();c.moveTo(-43,13);c.bezierCurveTo(-7,19,44,1,66,-32);c.bezierCurveTo(43,13,-6,28,-43,13);c.fill();
+ c.fillStyle=e.clone?'#d5ccd7':'#ff607d';
+ c.beginPath();c.moveTo(-42,13);c.bezierCurveTo(-9,17,42,-1,66,-32);c.bezierCurveTo(37,10,-12,23,-42,13);c.fill();
+ c.fillStyle=e.clone?'#e7dfe9':'#fff1e8';
+ c.beginPath();c.moveTo(-20,15);c.quadraticCurveTo(34,8,66,-32);c.quadraticCurveTo(34,13,-20,15);c.fill();
+ if(age<.20){
+  const glintX=-24+86*sweep,glintY=15-39*sweep*sweep,size=2+3*Math.sin(sweep*Math.PI);
+  c.translate(glintX,glintY);c.rotate(-.45);
+  c.beginPath();c.moveTo(-size*2,0);c.lineTo(-.9,-.8);c.lineTo(0,-size);c.lineTo(.8,-.6);
+  c.lineTo(size*2,0);c.lineTo(.6,.8);c.lineTo(0,size);c.lineTo(-.8,.5);c.fill();
+ }
+ c.restore();
+}
 function event(c,e){
- if(!['substitutionLog','waterColumn','ninjaCut'].includes(e.kind))return false;
+ if(e.kind!=='substitutionLog'&&e.kind!=='waterColumn'&&e.kind!=='ninjaCut'&&e.kind!=='ninjaSmokeBomb')return false;
  const q=1-e.t/e.max;c.save();c.translate(e.x,e.y);
  if(e.kind==='substitutionLog'){
   const age=e.max-e.t,roll=1-(1-Math.min(age/1.45,1))**2;
@@ -341,10 +440,8 @@ function event(c,e){
    oval(c,x,y-z*.48,4+i%4,Math.max(2,z*(.38+i%3*.07)),grad);
    oval(c,x*1.5,y-z-5,2+i%3,3,'#b8f6ff');
   }
- }else{
-  c.rotate(e.angle);c.globalAlpha=1-q;c.fillStyle=e.clone?'#c8c4bb':'#f34c77';
-  c.beginPath();c.moveTo(-48,-4);c.quadraticCurveTo(0,16,55,-29);c.quadraticCurveTo(8,26,-48,-4);c.fill();
- }
+ }else if(e.kind==='ninjaSmokeBomb')smokeBomb(c,e);
+ else assassinationCut(c,e,q);
  c.restore();return true;
 }
 root.FrontRotationView={kraken,ninja,ground,air,event,figureScale};

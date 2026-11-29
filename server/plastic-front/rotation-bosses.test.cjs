@@ -13,6 +13,23 @@ function spawn(g,type,preview=false){
 }
 const copy=g=>unpack(new FrontGame(),JSON.parse(JSON.stringify(pack(g))));
 const countClones=(g,b)=>g.units.filter(u=>u.ninjaOwner===b.id&&u.assassinClone&&u.hp>0).length;
+test('assassination throws one smoke canister, locks its warning, and cuts at the warned point',()=>{
+ const g=arena(),b=spawn(g,'ninjaAssassin'),c=g.commander(0),start=g.time;
+ Object.assign(b,{ninjaTurn:2,ninjaNext:start});c.moveFace=0;
+ const step=(age)=>{g.time=start+age;g.updateNinjaBoss(b,.05,g.stats(b));};
+ const hp=c.hp;
+ step(0);assert.equal(b.assassinAction.phase,'hide');assert.equal(g.visible(b),false);
+ assert.equal(g.effects.filter(e=>e.kind==='ninjaSmokeBomb').length,1);
+ step(.799);assert.equal(b.assassinAction.phase,'hide');assert.equal(c.hp,hp);
+ step(.8);assert.equal(b.assassinAction.phase,'cross');
+ const mark={...b.assassinAction.point},angle=Math.atan2(c.y-mark.y,c.x-mark.x);
+ assert.equal(b.assassinAction.angle,angle);
+ c.y+=200;
+ step(1.349);assert.equal(g.effects.some(e=>e.kind==='ninjaCut'),false);
+ step(1.351);const slash=g.effects.find(e=>e.kind==='ninjaCut');
+ assert.equal(slash.x,mark.x);assert.equal(slash.y,mark.y);assert.equal(slash.angle,angle);
+ assert.equal(b.face,angle);assert.equal(c.hp,hp);assert.equal(g.visible(b),true);
+});
 test('restored encounters retain their original damage while later solo boss slots use current power',()=>{
  const g=arena(),old=spawn(g,'kraken');
  old.slotDamage=80; // A checkpoint created before the late-game balance change.
@@ -100,7 +117,7 @@ for(const stack of [false,true]){
 test('Kraken recovers one percent once per water cast that hits, including after restoring an active tide',()=>{
  for(const kind of ['tide','foam','geyser']){
   let g=arena(),b=spawn(g,'kraken');const c=g.commander(0),troop=g.addUnit(0,'tank',c.x,c.y);
-  assert.equal(b.maxHp,50160);
+  assert.equal(b.maxHp,70224);
   b.hp=b.maxHp*.5;const before=b.hp,heal=Math.round(b.maxHp*.01);
   const tide={kind,source:b,horizontal:true,direction:0,sign:1,length:3000,front:c.x-10,start:g.time,hit:[],offset:c.y-60};
   const point={kind,source:b,x:c.x,y:c.y,points:[{x:c.x,y:c.y},{x:c.x+2,y:c.y}],at:g.time};
@@ -116,11 +133,22 @@ test('Kraken recovers one percent once per water cast that hits, including after
   }
  }
 });
-test('Kraken health in a restored fight keeps its original remaining fraction',()=>{
- let g=arena(),b=spawn(g,'kraken',true);assert.equal(b.maxHp,15048);
- b.maxHp=b.slotHp=6020;b.hp=3010;
- g=copy(g);b=g.activeBoss();g.updateKraken(b,0,g.stats(b));
- assert.equal(b.maxHp,15048);assert.equal(b.hp,7524);
+test('new Kraken and ninja health is set once per slot, with thirty-percent previews and no refill on restore',()=>{
+ for(const [type,health] of [['kraken',[70224,114576]],['ninjaAssassin',[25992,42408]]]){
+  for(const [i,total] of health.entries())for(const preview of [false,true]){
+   const g=arena();g.time=config.rotation.slots[i+2].at-(preview?60:0);
+   g.spawnRoomAssaultBoss(type,null,i+2,preview);
+   const boss=g.activeBoss(),lives=boss.ninjaLives||1;
+   assert.equal(lives,type==='kraken'?1:4);
+   assert.equal(boss.maxHp*lives,Math.round(total*(preview?.3:1)));
+   const oldTotal=config.rotation.slots[i+2].hp*(type==='kraken'?2.75:.95);
+   boss.slotHp=boss.maxHp=Math.round(oldTotal*(preview?.3:1))/lives;boss.hp=boss.maxHp*.4;
+   if(type==='ninjaAssassin')boss.ninjaLives=2;
+   const restored=copy(g),active=restored.activeBoss();
+   if(type==='kraken')restored.updateKraken(active,0,restored.stats(active));else restored.updateNinjaBoss(active,0,restored.stats(active));
+   assert.equal(active.hp,boss.hp);assert.equal(active.maxHp,boss.maxHp);assert.equal(active.ninjaLives,boss.ninjaLives);
+  }
+ }
 });
 test('ninja drops a log per phase, keeps stagger across checkpoint and retires illusions without rewards',()=>{
  let g=arena(),b=spawn(g,'ninjaAssassin'),clones=g.units.filter(u=>u.assassinClone);
@@ -173,14 +201,18 @@ test('Kraken opens from the north, then covers all four edges across a checkpoin
   const viewCenter=Math.max(span/2,Math.min(wave.length-span/2,center));
   const viewEdge=viewCenter-wave.sign*span/2,crestAt=wave.breakAt-wave.sign*(wave.profile[3].distance-wave.profile[2].distance);
   assert.ok(Math.abs((crestAt-viewEdge)*wave.sign/span-.15)<1e-8);
-  if(cast===0){
-   assert.equal(wave.horizontal,false);assert.equal(wave.front,0);assert.equal(wave.sign,1);
-   const c=g.commander(0);
-   c.x=wave.offset+2*310+75;c.y=58;
-   g.time=wave.start+.1;g.updateRotationHazards(.1);
-   assert.ok(c.toyKnockback.dy>0);
-  }
-  wave.front=wave.sign>0?wave.length:0;g.time=Math.max(g.time,wave.start)+.1;g.updateRotationHazards(.1);
+  if(cast===0){assert.equal(wave.horizontal,false);assert.equal(wave.sign,1);}
+  assert.equal(wave.front,viewEdge);assert.equal(wave.origin,viewEdge);
+  assert.ok(Math.abs(wave.end-(viewEdge+wave.sign*span))<1e-8);assert.equal(wave.start-wave.warnAt,1.5);
+  const along=wave.horizontal?'x':'y',across=wave.horizontal?'y':'x';
+  captain[along]=wave.origin;captain[across]=wave.offset+2*310+75;
+  const gap=g.addUnit(0,'tank',captain.x,captain.y);gap[across]=wave.offset+2*310+250;
+  g.roomCampaign.rotation.hazards=[wave];const hp=captain.hp;
+  g.time=wave.start-.001;g.updateRotationHazards(.05);assert.equal(captain.hp,hp);assert.equal(wave.front,wave.origin);
+  g.time=wave.start;g.updateRotationHazards(.001);assert.ok(captain.hp<hp);assert.equal(gap.hp,gap.maxHp);
+  assert.ok((wave.horizontal?captain.toyKnockback.dx:captain.toyKnockback.dy)*wave.sign>0);
+  g.time+=.025;g.updateRotationHazards(.025);assert.ok((wave.front-wave.origin)*wave.sign>0);
+  wave.front=wave.end;g.time+=.1;g.updateRotationHazards(.1);
  }
  assert.equal(directions[0],1);assert.equal(directions[2],3);assert.equal(directions[4],1);
  assert.deepEqual(directions.slice(0,4).sort(),[0,1,2,3]);
@@ -192,8 +224,8 @@ test('kraken rage chains from a different edge, casts five bombs and accelerates
  assert.equal(g.roomCampaign.rotation.hazards.find(h=>h.kind==='geyser').points.length,5);
  g.time=b.krakenClock.water;g.updateKraken(b,.05,g.stats(b));
  const wave=g.roomCampaign.rotation.hazards.find(h=>h.kind==='tide');assert.ok(wave.again);
- wave.front=wave.sign>0?wave.length:0;g.time=wave.start+.1;g.updateRotationHazards(.1);
- const next=g.roomCampaign.rotation.hazards.find(h=>h.kind==='tide');assert.notEqual(next.horizontal,wave.horizontal);assert.equal(next.again,false);assert.ok(Math.abs(next.start-g.time-1.2)<1e-7);
+ wave.front=wave.end;g.time=wave.start+.1;g.updateRotationHazards(.1);
+ const next=g.roomCampaign.rotation.hazards.find(h=>h.kind==='tide');assert.notEqual(next.horizontal,wave.horizontal);assert.equal(next.again,false);assert.equal(next.warnAt,g.time);assert.equal(next.start-g.time,1.5);
 });
 test('the swell crests 15% into the locked view, then a low wash sweeps across the captain once',()=>{
  const g=arena(),b=spawn(g,'kraken'),c=g.commander(0),water=globalThis.FrontTideRules;
@@ -201,9 +233,9 @@ test('the swell crests 15% into the locked view, then a low wash sweeps across t
  for(let i=0;i<2;i++){g.time=b.krakenClock.water;g.updateKraken(b,.05,g.stats(b));}
  const plan=g.roomCampaign.rotation,h=plan.hazards.find(v=>v.kind==='tide');
  plan.hazards=[h];const station=c.y;
- assert.ok(Math.abs(h.start-g.time-1.2)<1e-8);
+ assert.equal(h.start-g.time,1.5);
  const lockedBreak=h.breakAt,crest=h.breakAt-(h.profile[3].distance-h.profile[2].distance);
- assert.equal(crest,220);
+ assert.ok(Math.abs(crest-220)<1e-8);
  c.y+=90;g.camera.y+=90;g.updateKraken(b,.02,g.stats(b));
  assert.equal(h.breakAt,lockedBreak);
  c.y=station;h.offset=c.x-50;
@@ -211,7 +243,7 @@ test('the swell crests 15% into the locked view, then a low wash sweeps across t
  const tick=(game,end,step)=>{
   while(game.time<end-1e-9){const dt=Math.min(step,end-game.time);game.time+=dt;game.updateRotationHazards(dt);}
  };
- const start=h.start;tick(g,start,.073);assert.equal(h.front,0);
+ const start=h.start;tick(g,start,.073);assert.equal(h.front,100);
  // Track all phases at native speed and capture the first instant of contact.
  const hp=c.hp;let riseAt,crestAt,breakAt,hitAt,hitHp;
  for(let i=1;i<=440;i++){

@@ -66,7 +66,7 @@ function describe(seconds,game){
  }
  const phase=room.phases.filter(p=>p.at<=seconds).at(-1),boss=room.bosses.find(b=>b.at===seconds),pair=room.bossRush.pairs.find(b=>b.at===seconds);
  const names=pair?pair.types.map(t=>(room.bosses.find(b=>b.type===t)||room.bossRush.extraBosses[t]).name).join(' + '):boss?.name;
- return phase.name+(names?' · '+names+' 등장':' · 해당 시간대 혼합 공세')+(room.tanks.includes(seconds)?' · 일반 전차 증원':'');
+ return phase.name+(names?' · '+names+' 등장':' · 해당 시간대 혼합 공세')+(room.tanks.includes(seconds)?' · 진홍전차 증원':'');
 }
 function seek(game,seconds,{heal=false}={}){
  if(!game.waveTest||!game.isRoomCampaign()||game.mode!=='pve')throw Error('웨이브 테스트를 먼저 시작하세요.');

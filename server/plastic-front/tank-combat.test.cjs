@@ -28,9 +28,10 @@ test('an ordinary tank keeps aiming at the firing range edge and lands real shot
  const g=scene();
  g.time=720;
  durable(g.addUnit(0,'leader',1500,7000));
- const left=durable(g.addUnit(0,'leader',1186,6000)),right=durable(g.addUnit(0,'leader',1814,6000));
  const tank=g.spawnRoomEnemy('tank',0,{x:1500,y:6000,entrySide:3});
  a.ok(tank&&!tank.boss);
+ const range=g.stats(tank).range,inside=range-4,outside=range+4;
+ const left=durable(g.addUnit(0,'leader',1500-outside,6000)),right=durable(g.addUnit(0,'leader',1500+outside,6000));
  tank.cooldown=0;
  g.navigate=()=>{};
  let fired=0;g.events.fire=u=>{if(u===tank)fired++;};
@@ -38,8 +39,8 @@ test('an ordinary tank keeps aiming at the firing range edge and lands real shot
  a.equal(tank.tankAimTargetId,null,'the extra tracking distance must not acquire a new target');
  for(let i=0;i<120;i++){
   const phase=i%12;
-  left.x=1500-(phase<3?306:314);
-  right.x=1500+(phase>=6&&phase<9?306:314);
+  left.x=1500-(phase<3?inside:outside);
+  right.x=1500+(phase>=6&&phase<9?inside:outside);
   for(const u of [left,right])u.aiEvade={x:u.x,y:u.y,until:g.time+1};
   g.update(.05);
  }

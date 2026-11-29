@@ -106,7 +106,7 @@ const ENEMY_MISSILE_SITES=[['east-missile','동부 미사일 포탑',1470,845,2]
 const FLYING_WAVES=WAVE_CONFIGS.survival.flying;
 const TYPES={swordEmpress:{name:'사검의 군주',hp:140800,damage:0,rate:100,range:0,speed:0,r:28,cost:0,stationary:true},
  butterfly:{name:'치유 약화 나비',icon:'❃',hp:520,damage:0,rate:7,range:BUTTERFLY.range,speed:86,r:17,cost:0,flying:true,flightHeight:42,role:'경장갑 비행 · 바람에 맞으면 6초간 받는 치유량 50% 감소 · 야전 의무관 정화로 해제'},
- crimsonAce:{name:'진홍 전차 에이스',icon:'▰',hp:900,damage:82,rate:2.8,range:365,speed:76,r:31,cost:0,splash:65,vehicle:true,role:'적 전용 중장갑 · 붉은 머리 전차 지휘관 · 독립 포탑 조준과 범위 포격 · 8분 정기 보스'},
+ crimsonAce:{name:'진홍 전차 에이스',icon:'▰',hp:900,damage:82,rate:2.8,range:365,speed:76,r:31,cost:0,splash:65,vehicle:true,role:'적 전용 중장갑 · 붉은 머리 전차 지휘관 · 독립 포탑 직사 + 예고 포격 1발 · 보스는 연속 3발'},
  blizzardMage:{name:'얼음 마녀',icon:'❄',hp:GUARDIANS.mageHp,damage:GUARDIANS.mageDamage,rate:GUARDIANS.mageRate,range:GUARDIANS.range,speed:0,r:17,cost:0,stationary:true,role:'고정 수비 · 광역 빙결 속박 2초 · 아이스 실드로 박격포 차단 · 저격병 우선 공략'},
  bikeRaider:{name:'바이크 돌격병',icon:'➤',hp:420,damage:40,rate:6,range:420,speed:112,r:19,cost:0,charge:true,role:'적 전용 군용 바이크 · 1.25초 방향 예고 후 직선 돌진 · 돌진 후 0.9초 빈틈'},
  bladeGuard:{name:'블랙 실드 검병',icon:'⚔',hp:160,damage:14,rate:1.7,range:56,speed:86,r:13,cost:0,windup:.5,stab:true,slash:true,role:'초반부터 등장 · 방패로 버티는 근접 적 · 0.5초 준비 후 분홍색 칼날 베기'},
@@ -560,7 +560,7 @@ class FrontGame{
  neededXP(){return this.isRoomCampaign()?55+this.level*12:18+this.level*5;}
  waveRules(){if(this.isRoomCampaign())return ROOM_WAVES;return this.mode==='pve'&&(this.mapId==='desktop'||this.world?.id==='desktop')?WAVE_CONFIGS.defense:WAVE_CONFIGS.survival;}
  flyingStart(){const state={};for(const [type,r]of Object.entries(this.waveRules().flying)){state[type+'Next']=r.at;state[type+'Spawned']=0;}return state;}
- waveType(rule,n,wave=0,count=0){const pick=rule.mix.find(r=>{const pace=this.isDesktopDefense()?this.evolutionPace().progress:0,every=r.every===undefined?null:Math.max(1,Math.round(r.every/(1+(ROOM_CAMPAIGN.config.evolutionPacing.eliteTypes.includes(r.type)?ROOM_CAMPAIGN.config.evolutionPacing.eliteWeight*pace:0))));return this.time>=(r.at||0)&&wave>=(r.wave||0)&&(every===null||n%every===0)&&(r.firstFraction===undefined||n<Math.floor(count*r.firstFraction))&&(r.maxAlive===undefined||this.units.filter(u=>u.team!==0&&u.hp>0&&u.type===r.type).length<r.maxAlive);});return pick?.type||rule.fallback;}
+ waveType(rule,n,wave=0,count=0){const pick=rule.mix.find(r=>{const pace=this.isDesktopDefense()?this.evolutionPace().progress:0,every=r.every===undefined?null:Math.max(1,Math.round(r.every/(1+(ROOM_CAMPAIGN.config.evolutionPacing.eliteTypes.includes(r.type)?ROOM_CAMPAIGN.config.evolutionPacing.eliteWeight*pace:0))));return this.time>=(r.at||0)&&wave>=(r.wave||0)&&(every===null||n%every===0)&&(r.firstFraction===undefined||n<Math.floor(count*r.firstFraction))&&(r.maxAlive===undefined||this.units.filter(u=>u.team!==0&&u.hp>0&&u.type===this.enemyRosterType(r.type)).length<r.maxAlive);});return pick?.type||rule.fallback;}
  pressure(){if(this.isRoomCampaign())return this.roomPressure();const rules=this.waveRules(),tier=Math.max(0,Math.floor(this.time/60)),late=this.mode==='pve'&&this.time>=rules.lateAt,step=Math.max(0,tier-Math.floor(rules.lateAt/60)),phase=rules.pressure[late?'late':'early'],out={tier,late,hp:1+.12*tier,damage:1.25*(1+.10*tier),defense:3*tier};for(const [key,value]of Object.entries(phase))out[key]=waveValue(value,late&&!value?.absolute?step:tier);const pace=this.evolutionPace(),boss=!!this.activeBoss(),paceDensity=this.isDesktopDefense()&&!boss?(pace.relief?ROOM_CAMPAIGN.config.evolutionPacing.reliefDensity:pace.spawnScale):1,density=(this.mode==='pve'?(rules.crowdScale??1)*(boss?(rules.bossCrowdScale??1):1):1)*paceDensity;for(const k of ['swarmInterval','assaultInterval','postInterval','baseInterval'])out[k]/=density;for(const k of ['combatCap','soldierCap','swarmCap','postCap','baseCap'])out[k]=Math.max(1,Math.floor(out[k]*density));if(this.isDesktopDefense()&&!boss)for(const k of ['combatCap','soldierCap','swarmCap'])out[k]+=pace.capExtra;return out;}
  enemySpawnRoom(team){const p=this.pressure();if(!this.isDesktopDefense()&&!p.late)return this.waveRules().earlyTeamCap-this.units.filter(u=>u.team===team&&u.hp>0).length;const live=this.units.filter(u=>u.team!==0&&u.hp>0&&!u.boss&&!['leader','artillery'].includes(u.type));return Math.max(0,Math.min(p.combatCap-live.length,team===1?p.soldierCap-live.filter(u=>u.team===1).length:Infinity));}
  income(team){
@@ -677,7 +677,7 @@ class FrontGame{
   const damageBonus=e==='tank'||e==='mortar'?1.35:e==='machinegun'?1.2:e==='rifle'?1.3:e==='rocket'?1.25:e==='guntruck'?1.15:1;
   const commanderMilestones=ally&&u.type==='leader'?Math.floor(Math.max(0,this.level||1)/10):0;
   const goldenTank=ally&&u.type==='tank'&&u.goldenSummon?1.5:1;
-  const name=ally&&u.goldenSummon?(u.type==='lucky'?'황금 레토나':'황금 전차'):e?EVOLUTIONS[e].name:b.name;
+  const name=u.type==='crimsonAce'&&!u.boss?'진홍 전차':ally&&u.goldenSummon?(u.type==='lucky'?'황금 레토나':'황금 전차'):e?EVOLUTIONS[e].name:b.name;
   const defense=commanderMilestones*6+({crimsonAce:34,bikeRaider:12,bladeGuard:u.boss?8:14,bayonetCaptain:20,bayonet:6,hornet:30,soldierAnt:6,beetle:8,bruteBeetle:12,stagBeetle:30,rhinoBeetle:40}[u.type]??(ARMORED.has(combatKind(u))?18:0))+(ally?p.defense*3+r.defense*5:tier*3)+(e==='medic'?12:0)+(fort?.defense||0);
   let hp=(u.boss&&u.type==='bladeGuard'?140:b.hp)*(1+.2*commanderMilestones)*(1+.18*(healthLevel-1))*(1+.12*tier)*(u.boss?({bayonetCaptain:4,bladeGuard:18,bikeRaider:7}[u.type]||(u.type==='hornet'?8:5)):1)*(u.boss?2:1)*hpBonus*this.enemyHealthScale(u)*(ally?1+.1*(r.health||0):1)*goldenTank;
   // Supply troops apply their commander-level HP bonus before stack compression.
@@ -864,7 +864,7 @@ class FrontGame{
   this.captainStackHpMode=enabled;
   if(this.phase==='ready'){this.reset(this.mode);return;}
   this.refreshCaptainStackCapacity();
-  this.refreshCaptainStackEnemyRoster();
+  this.refreshEnemyRoster();
  }
  refreshCaptainStackCapacity(legacy=false){
   for(const u of this.units){
@@ -992,7 +992,7 @@ class FrontGame{
   }
   return best;
  }
- captainStackEnemyType(type){return this.captainStackHpMode&&type==='tank'?'crimsonAce':type;}
+ enemyRosterType(type){return type==='tank'&&this.mode==='pve'&&(this.captainStackHpMode||this.usesBasicCombatRules())?'crimsonAce':type;}
  captainStackExcludesEnemy(type){return this.captainStackHpMode&&(type==='rifle'||type==='machinegun');}
  removeEnemyUnits(units){
   if(!units.length)return;
@@ -1003,15 +1003,16 @@ class FrontGame{
   this.effects=this.effects.filter(effect=>!removed.has(effect.source)&&!removed.has(effect.target));
   for(const pickup of this.pickups)if(pickup.guardIds)pickup.guardIds=pickup.guardIds.filter(id=>!ids.has(id));
  }
- refreshCaptainStackEnemyRoster(){
-  if(!this.captainStackHpMode)return;
-  this.removeEnemyUnits(this.units.filter(u=>u.team!==0&&this.captainStackExcludesEnemy(u.stackEnemyOriginalType??u.type)));
+ refreshEnemyRoster(){
+  if(this.mode!=='pve'||!this.captainStackHpMode&&!this.usesBasicCombatRules())return;
+  if(this.captainStackHpMode)this.removeEnemyUnits(this.units.filter(u=>u.team!==0&&this.captainStackExcludesEnemy(u.stackEnemyOriginalType??u.type)));
   for(const u of this.units){
-   if(u.team===0||u.type!=='tank'||u.hp<=0)continue;
+   if(u.team===0||u.type!=='tank'||u.boss||u.miniBoss||u.finalBoss||u.hp<=0)continue;
    const ratio=Math.min(1,u.hp/Math.max(1,u.maxHp));
-   u.type=this.captainStackEnemyType(u.type);u.maxHp=this.stats(u).hp;u.hp=u.maxHp*ratio;
+   u.type=this.enemyRosterType(u.type);u.maxHp=this.stats(u).hp;u.hp=u.maxHp*ratio;
    u.tankAimTargetId=null;u.tankReadyAimAt=null;this.resolvePosition(u);
   }
+  if(!this.captainStackHpMode)return;
   this.shots=this.shots.filter(shot=>shot.team===0||!this.captainStackExcludesEnemy(shot.kind)&&!this.captainStackExcludesEnemy(shot.source?.type));
   this.effects=this.effects.filter(effect=>effect.team===0||effect.kind!=='muzzle'||!this.captainStackExcludesEnemy(effect.weapon));
  }
@@ -1029,7 +1030,7 @@ class FrontGame{
   const tier=this.pressure().tier;if(tier===this.lastEnemyGrowth)return;this.lastEnemyGrowth=tier;
   for(const u of this.units){if(u.team===0||u.hp<=0||tier<=(u.threat||0))continue;const ratio=u.hp/u.maxHp;u.threat=tier;u.maxHp=this.stats(u).hp;u.hp=u.maxHp*ratio;}
  }
- addUnit(team,type,x,y,patrol=false){if(team!==0)type=this.captainStackEnemyType(type);if(team!==0&&type==='sniper'&&this.enemySniperCount()>=2)type='rifle';if(team!==0&&this.captainStackExcludesEnemy(type))return null;const u={id:++this.serial,team,type,x,y,spawnedAt:this.time,face:team===0?-Math.PI/2:Math.PI/2,hp:1,maxHp:1,threat:team!==0&&type!=='leader'?this.pressure().tier:0,cooldown:this.random()*.4,deadUntil:0,patrol,homeX:x,homeY:y,walk:0,flash:0,recoil:0};u.hp=u.maxHp=this.stats(u).hp;if(u.type==='tank'||u.type==='crimsonAce'||u.type==='guntruck'||u.type==='lucky')u.moveFace=u.face;if(u.type==='tank'||u.type==='crimsonAce'||u.type==='guntruck')u.turretFace=u.face;this.resolvePosition(u);u.homeX=u.x;u.homeY=u.y;if(type==='lucky'&&team===0){u.nextLuckyAt=this.time+LUCKY.interval;u.luckyInterval=LUCKY.interval;}if(type==='leader'&&team===0){u.appearance=this.commanderId||'sarge';u.flameSkin=this.flameSkinId||'classic';}if(type==='sniper'&&team===0)u.appearance=this.sniperSkinId||'classic';if(type==='medic'&&team===0)u.appearance=this.medicSkinId||'classic';this.units.push(u);return u;}
+ addUnit(team,type,x,y,patrol=false){if(team!==0)type=this.enemyRosterType(type);if(team!==0&&type==='sniper'&&this.enemySniperCount()>=2)type='rifle';if(team!==0&&this.captainStackExcludesEnemy(type))return null;const u={id:++this.serial,team,type,x,y,spawnedAt:this.time,face:team===0?-Math.PI/2:Math.PI/2,hp:1,maxHp:1,threat:team!==0&&type!=='leader'?this.pressure().tier:0,cooldown:this.random()*.4,deadUntil:0,patrol,homeX:x,homeY:y,walk:0,flash:0,recoil:0};u.hp=u.maxHp=this.stats(u).hp;if(u.type==='tank'||u.type==='crimsonAce'||u.type==='guntruck'||u.type==='lucky')u.moveFace=u.face;if(u.type==='tank'||u.type==='crimsonAce'||u.type==='guntruck')u.turretFace=u.face;this.resolvePosition(u);u.homeX=u.x;u.homeY=u.y;if(type==='lucky'&&team===0){u.nextLuckyAt=this.time+LUCKY.interval;u.luckyInterval=LUCKY.interval;}if(type==='leader'&&team===0){u.appearance=this.commanderId||'sarge';u.flameSkin=this.flameSkinId||'classic';}if(type==='sniper'&&team===0)u.appearance=this.sniperSkinId||'classic';if(type==='medic'&&team===0)u.appearance=this.medicSkinId||'classic';this.units.push(u);return u;}
  spawnPatrol(x,y){this.addUnit(2,'ant',x-24,y,true);this.addUnit(2,'ant',x+24,y+34,true);}
  queueCost(queue,team=0){let total=0;for(const [type,n]of Object.entries(queue)){if(!Number.isInteger(n)||n<0||n>30)return Infinity;if(type==='truck'){if(n>0)return Infinity;}else if(ROSTER.includes(type))total+=(team===0?this.miniSynergyRecruitCost(type):(ENEMY_REPLACED_TYPES[type]||TYPES[type]).cost)*n;else return Infinity;}return total;}
  supportValid(queue,team=0){
@@ -2591,6 +2592,7 @@ class FrontGame{
    if(u.type==='bikeRaider'){this.updateBike(u,dt,u.bossPattern==='rapidBike'?{...BIKE,...this.bossPatternRules(u)}:BIKE);continue;}
    const channeling=u===player&&this.ultimateStatus().active;if(this.isSwordCommander(u))this.updateSwordAttack(u);
    const hasTurret=u.type==='tank'||u.type==='crimsonAce'||u.type==='guntruck'&&u.team!==0;
+   const trackingTank=u.team!==0&&(u.type==='tank'||basic&&u.type==='crimsonAce'&&!u.boss);
    const captainAim=basic&&!!this.enemyAttackKind(u),attackTargets=captainAim?captains:hostileTargets;
    if(!hasTurret&&!channeling)u.aimFace=null;
    let target=null,nearest=Infinity,tankLocked=false;
@@ -2613,7 +2615,7 @@ class FrontGame{
      target=this.commandFirePoint(u,distance,manualAngle);
     }else if(u.team===0)target=this.selectCombatTarget(u,combatCandidates,combatThreats,s);else for(const a of attackTargets){if(!this.canTarget(u,a))continue;const d=this.targetDistance(u,a);if(d>=s.range||d<(s.minRange||0)||captainAim&&!this.lineClear(u,a,0,{fireTeam:u.team}))continue;const score=basic?d:d/Math.max(.25,multiplier(u.type,combatKind(a)))+(a.radioTurret?18:0);if(score<nearest){target=a;nearest=score;}}
     // A tank can finish tracking a target that just crossed the edge of its firing range.
-    if(u.team!==0&&u.type==='tank'){
+    if(trackingTank){
      const locked=attackTargets.find(a=>a.id===u.tankAimTargetId);
      if(locked&&this.canTarget(u,locked)){
       const distance=this.targetDistance(u,locked);
@@ -2624,7 +2626,7 @@ class FrontGame{
     const decoy=(!captainAim||!target&&u.type!=='sniper'&&this.enemyAttackKind(u)==='projectile')&&this.supportDecoyTarget?.(u);if(decoy)target=this.canTarget(u,decoy)&&dist(u,decoy)<=Math.min(65,s.range*.85)?decoy:null;
     if(target&&target.type!=='toyDecoy'&&u.team!==0&&u.type!=='mortar'&&!tankLocked){const screen=this.screeningUnit(u,target);if(screen&&dist(u,screen)<s.range)target=screen;}
     const b=!captainAim&&(u.team===1||u.team!==0&&(this.isDesktopDefense()||TYPES[u.type]?.stab))?this.bases[0]:null;if(!target&&b&&this.canTarget(u,b)&&(TYPES[u.type]?.stab||this.isDesktopDefense()&&MELEE.has(u.type)?this.targetDistance(u,b)<s.range:dist(u,b)>=(s.minRange||0)&&dist(u,b)<s.range+45))target=b;
-    if(u.team!==0&&u.type==='tank'){u.tankAimTargetId=target?.id??null;if(!target||u.cooldown>0)u.tankReadyAimAt=null;else u.tankReadyAimAt??=this.time;}
+    if(trackingTank){u.tankAimTargetId=target?.id??null;if(!target||u.cooldown>0)u.tankReadyAimAt=null;else u.tankReadyAimAt??=this.time;}
     const stackSniper=(this.captainStackHpMode||captainAim)&&u.team!==0&&u.type==='sniper';
     if(stackSniper){
      if(target&&!this.lineClear(u,target,0,{fireTeam:u.team}))target=null;
@@ -2639,7 +2641,7 @@ class FrontGame{
      }else u.sniperAim=null;
     }
     if(TYPES[u.type]?.stab){if(u.bossPattern!=='wideSlash')this.updateBayonet(u,target,s);}
-    else if(target&&!channeling){u.face=Math.atan2(target.y-u.y,target.x-u.x);u.aimFace=u.face;let aligned=true;if(hasTurret){const delta=Math.atan2(Math.sin(u.aimFace-(u.turretFace??u.aimFace)),Math.cos(u.aimFace-(u.turretFace??u.aimFace)));u.turretFace=(u.turretFace??u.aimFace)+clamp(delta,-ROOM_RULES.turretSpeed*dt,ROOM_RULES.turretSpeed*dt);aligned=Math.abs(delta)<.13;if(u.team!==0&&u.type==='tank'&&u.cooldown<=0&&this.time-(u.tankReadyAimAt??this.time)>=.8){u.turretFace=u.aimFace;aligned=true;}}if(u.cooldown<=0&&aligned&&(u.type!=='sniper'||u.sniperAim&&this.time>=u.sniperAim.fireAt)){if(u.type==='sniper')u.sniperAim=null;const attack=this.attackRoll(u);u.cooldown=this.isFlameCommander(u)?Math.max(u.cooldown,-dt)+s.rate:s.rate;if(this.isSwordCommander(u)){this.beginSwordAttack(u,target,attack);}else if(this.isFlameCommander(u)){this.flamePulse(u,u.face);}else if(u.type==='mortar'){this.launchMortar(u,target,attack);u.recoil=.25;}else if(MELEE.has(u.type)){if(this.isFlying(u)){u.flightStrikeUntil=this.time+.22;u.recoil=.18;this.effects.push({kind:'sting',x:u.x,y:u.y,tx:target.x,ty:target.y,flightHeight:s.flightHeight,t:.2,max:.2,team:u.team});}this.damage(target,attack.damage,u);}else{this.fireUnitProjectiles(u,target,attack,s);u.recoil=(u.type==='tank'||u.type==='crimsonAce')?.24:u.type==='rocket'?.2:.16;if(u.team!==0||u.type!=='rocket'&&u.type!=='guntruck'){this.notify('fire',u);this.effects.push({kind:'muzzle',x:u.x,y:u.y,origin:true,t:.12,max:.12,team:u.team,weapon:u.appearance==='shino'?'shino':u.type,boss:!!u.boss,...(u.type==='sniper'&&['kayla','hayeon'].includes(u.appearance)?{appearance:u.appearance}:{}),angle:u.face});}if(u.type==='sniper')this.effects.push({kind:'tracer',x:u.x,y:u.y,tx:target.x,ty:target.y,t:.12,max:.12,team:u.team});}}}
+    else if(target&&!channeling){u.face=Math.atan2(target.y-u.y,target.x-u.x);u.aimFace=u.face;let aligned=true;if(hasTurret){const delta=Math.atan2(Math.sin(u.aimFace-(u.turretFace??u.aimFace)),Math.cos(u.aimFace-(u.turretFace??u.aimFace)));u.turretFace=(u.turretFace??u.aimFace)+clamp(delta,-ROOM_RULES.turretSpeed*dt,ROOM_RULES.turretSpeed*dt);aligned=Math.abs(delta)<.13;if(trackingTank&&u.cooldown<=0&&this.time-(u.tankReadyAimAt??this.time)>=.8){u.turretFace=u.aimFace;aligned=true;}}if(u.cooldown<=0&&aligned&&(u.type!=='sniper'||u.sniperAim&&this.time>=u.sniperAim.fireAt)){if(u.type==='sniper')u.sniperAim=null;const attack=this.attackRoll(u);u.cooldown=this.isFlameCommander(u)?Math.max(u.cooldown,-dt)+s.rate:s.rate;if(this.isSwordCommander(u)){this.beginSwordAttack(u,target,attack);}else if(this.isFlameCommander(u)){this.flamePulse(u,u.face);}else if(u.type==='mortar'){this.launchMortar(u,target,attack);u.recoil=.25;}else if(MELEE.has(u.type)){if(this.isFlying(u)){u.flightStrikeUntil=this.time+.22;u.recoil=.18;this.effects.push({kind:'sting',x:u.x,y:u.y,tx:target.x,ty:target.y,flightHeight:s.flightHeight,t:.2,max:.2,team:u.team});}this.damage(target,attack.damage,u);}else{this.fireUnitProjectiles(u,target,attack,s);u.recoil=(u.type==='tank'||u.type==='crimsonAce')?.24:u.type==='rocket'?.2:.16;if(u.team!==0||u.type!=='rocket'&&u.type!=='guntruck'){this.notify('fire',u);this.effects.push({kind:'muzzle',x:u.x,y:u.y,origin:true,t:.12,max:.12,team:u.team,weapon:u.appearance==='shino'?'shino':u.type,boss:!!u.boss,...(u.type==='sniper'&&['kayla','hayeon'].includes(u.appearance)?{appearance:u.appearance}:{}),angle:u.face});}if(u.type==='sniper')this.effects.push({kind:'tracer',x:u.x,y:u.y,tx:target.x,ty:target.y,t:.12,max:.12,team:u.team});}}}
    }
    if(TYPES[u.type]?.stab&&(u.bayonetAttack||this.time<(u.bayonetRecoverUntil||0)))continue;
    if(u.type==='leader'&&u.team===0&&this.advanceTacticalRoll(u,dt))continue;
