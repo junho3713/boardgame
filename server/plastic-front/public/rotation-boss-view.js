@@ -271,8 +271,8 @@ const crimsonInk={edge:'#24141a',body:'#972039',red:'#e93832',light:'#ff9e72',gl
 const cloneInk={edge:'#39303f',body:'#65566f',red:'#ad95b5',light:'#d8c3dd',glint:'#f0e2f2',ring:'#9d869f99',wash:'#8f759712'};
 let crossBrush;
 function inkCrossStroke(c,ink,angle,length,weight,progress){
- // Fixed brush geometry keeps the torn ink edges stable while each red cut draws across it.
  crossBrush??={
+  spine:new Path2D('M-52 7 Q-23 -5 -4 -2 T52 -12'),
   ink:new Path2D('M-56 7 Q-45 4 -33 -2 L-47 1 Q-33 -6 -17 -8 L-29 -8 Q-12 -12 6 -8 C24 -6 40 -9 56 -15 Q41 -6 25 -3 L37 -5 Q19 3 6 5 L17 5 Q-4 11 -22 8 Q-37 6 -50 13 L-36 5 Z'),
   channel:new Path2D('M-47 6 Q-30 -4 -9 -7 C9 -9 24 -3 48 -11 Q24 0 7 4 Q-8 8 -23 5 Q-31 4 -47 6Z'),
   edge:new Path2D('M-48 6 C-22 -5 -20 -6 -3 -5 S23 -2 46 -10 C30 -2 13 3 -2 3 S-24 1 -48 6Z'),
@@ -280,12 +280,26 @@ function inkCrossStroke(c,ink,angle,length,weight,progress){
   grain:new Path2D('M-51 0 Q-39 -6 -26 -7 M-38 12 Q-27 7 -17 9 M8 -10 Q22 -8 38 -11 M29 -1 L43 -6 M-49 -2 L-45 -4')
  };
  c.save();c.rotate(angle);c.scale(length,weight);
+ if(progress<1){
+  // A hairline shows both diagonals even before the second cut starts.
+  c.save();c.globalAlpha*=.58*(1-smooth01((progress-.68)/.32));
+  c.lineCap='round';c.strokeStyle=ink.body;c.lineWidth=3.1;c.stroke(crossBrush.spine);c.restore();
+  if(progress<=0){c.restore();return;}
+  // Taper the moving brush tip. Reveal the ink, bristles and blade together.
+  const tip=-56+128*progress,tipY=7-19*progress-4*Math.sin(progress*Math.PI);
+  c.beginPath();c.moveTo(-60,-20);c.lineTo(tip-15,-20);
+  c.quadraticCurveTo(tip-6,tipY-3,tip,tipY);c.quadraticCurveTo(tip-7,tipY+2,tip-15,20);
+  c.lineTo(-60,20);c.closePath();c.clip();
+ }
  c.fillStyle=ink.edge;c.fill(crossBrush.ink);
  c.strokeStyle=ink.edge;c.lineWidth=1.05;c.stroke(crossBrush.grain);
  c.fillStyle=ink.body;c.fill(crossBrush.channel);
- c.beginPath();c.rect(-59,-19,118*progress,38);c.clip();
  c.fillStyle=ink.red;c.fill(crossBrush.edge);
  c.fillStyle=ink.light;c.fill(crossBrush.light);c.restore();
+}
+function inkCross(c,ink,first,second){
+ inkCrossStroke(c,ink,.65,.99,1,first);
+ inkCrossStroke(c,ink,Math.PI-.64,.85,.81,second);
 }
 function assassinationMark(c,action,time,clone){
  const charge=clamp(1-(action.until-time)/.55),ink=clone?cloneInk:crimsonInk;
@@ -298,12 +312,14 @@ function assassinationMark(c,action,time,clone){
   c.moveTo(58*Math.cos(heading-span),58*Math.sin(heading-span));c.arc(0,0,58,heading-span,heading+span);
  }
  c.stroke();
- // Both silhouettes read on the first frame. Their cutting edges ignite in succession.
- const first=reduce?.matches?1:clamp(charge/.32),second=reduce?.matches?1:clamp((charge-.21)/.34);
- inkCrossStroke(c,ink,-.56,.99,1,first);
- inkCrossStroke(c,ink,Math.PI+.69,.85,.81,second);
- if(second>.38){
-  const shine=clamp((second-.38)/.62);
+ const still=reduce?.matches;
+ const first=still?1:smooth01(charge/.47),second=still?1:smooth01((charge-.29)/.54);
+ c.globalAlpha*=still?1:1-.45*smooth01((charge-.84)/.16);
+ inkCross(c,ink,first,second);
+ // A single glint as the moving tip crosses the previous incision.
+ const shine=still?0:Math.sin(Math.PI*clamp((second-.41)/.49));
+ if(shine>.01){
+  c.globalAlpha*=shine;
   c.fillStyle=ink.glint;c.beginPath();c.moveTo(-7*shine,4*shine);
   c.quadraticCurveTo(-1,0,-6*shine,-4*shine);c.quadraticCurveTo(0,-1,8*shine,-5*shine);
   c.quadraticCurveTo(1,0,5*shine,4*shine);c.quadraticCurveTo(0,1,-7*shine,4*shine);c.fill();
@@ -455,11 +471,16 @@ function smokeBomb(c,e){
 }
 function assassinationCut(c,e,q){
  const age=e.max-e.t,size=(e.mini?117:137)*figureScale,dx=Math.cos(e.angle),dy=Math.sin(e.angle);
+ const ink=e.clone?cloneInk:crimsonInk;
+ // The warning ring ends on impact. Let the ink dry away under the first blade frames.
+ if(age<.09&&!reduce?.matches){
+  c.save();c.globalAlpha*=.55*(1-clamp(age/.09));inkCross(c,ink,1,1);c.restore();
+ }
  if(ninjaSheet.naturalWidth&&!reduce?.matches&&q<.70){
   c.save();c.globalAlpha*=.24*(1-q/.70);
   c.translate(-dx*(24+8*q),-dy*(24+8*q));c.scale(dx>=0?-1:1,1);stamp(c,ninjaSheet,5,size);c.restore();
  }
- const ink=e.clone?cloneInk:crimsonInk,sweep=1-(1-clamp(age/.16))**2;
+ const sweep=1-(1-clamp(age/.16))**2;
  c.save();c.translate(0,-20);c.rotate(e.angle);c.globalAlpha*=1-clamp((age-.13)/(e.max-.13));
  if(!reduce?.matches&&sweep<1){
   // Reveal around the locked strike origin, from the upper heel to the lower cutting tip.
