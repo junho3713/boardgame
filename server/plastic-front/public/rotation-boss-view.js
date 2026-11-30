@@ -267,81 +267,62 @@ function tide(c,g,h,terrain){
  }
  c.restore();
 }
-const crimsonInk={edge:'#24141a',body:'#972039',red:'#e93832',light:'#ff9e72',glint:'#fff2d5',ring:'#c73837c4',wash:'#dc343015'};
-const cloneInk={edge:'#39303f',body:'#65566f',red:'#ad95b5',light:'#d8c3dd',glint:'#f0e2f2',ring:'#9d869f99',wash:'#8f759712'};
-const swordTrail=new Image();swordTrail.decoding='async';
-swordTrail.src='assets/effects/ninja-cross-blades-v1.webp';
-// Both atlas cells share the crossing point and tip, including the taller hooked heel in row 0.
-const bladeWidth=512,bladeHeight=96,bladePivotY=34/96,bladeTipY=74/96;
-let cloneTrail;
-function bladeArt(clone){
- if(!swordTrail.naturalWidth)return null;
- if(!clone)return swordTrail;
- if(!cloneTrail){
-  cloneTrail=document.createElement('canvas');cloneTrail.width=swordTrail.naturalWidth;cloneTrail.height=swordTrail.naturalHeight;
-  const ctx=cloneTrail.getContext('2d');
-  ctx.filter='grayscale(1)';ctx.drawImage(swordTrail,0,0);ctx.filter='none';
-  ctx.globalCompositeOperation='source-atop';ctx.fillStyle='rgba(191,168,216,.52)';ctx.fillRect(0,0,cloneTrail.width,cloneTrail.height);
+const xSlashArt=new Image();xSlashArt.decoding='async';
+xSlashArt.src='assets/effects/ninja-xslash-impact-v1.webp';
+let cloneXSlash,warningBlade;
+function drawImpactArt(c,clone,width,opacity){
+ if(!xSlashArt.naturalWidth)return false;
+ let art=xSlashArt;
+ if(clone){
+  if(!cloneXSlash){
+   cloneXSlash=document.createElement('canvas');cloneXSlash.width=xSlashArt.naturalWidth;cloneXSlash.height=xSlashArt.naturalHeight;
+   const ctx=cloneXSlash.getContext('2d');ctx.filter='grayscale(1)';ctx.drawImage(xSlashArt,0,0);ctx.filter='none';
+   ctx.globalCompositeOperation='source-atop';ctx.fillStyle='rgba(178,158,204,.45)';ctx.fillRect(0,0,cloneXSlash.width,cloneXSlash.height);
+  }
+  art=cloneXSlash;
  }
- return cloneTrail;
+ // The painted blades intersect at (620, 692) in the original square 1254px artwork.
+ c.save();c.globalAlpha*=opacity;c.drawImage(art,-width*620/1254,-width*692/1254,width,width);c.restore();return true;
 }
-function drawBladeTrail(c,art,row,ink,width,height){
- if(art){c.drawImage(art,0,row*bladeHeight,bladeWidth,bladeHeight,0,-height*bladePivotY,width,height);return;}
- // A fine, tapered cut also reads while the texture loads.
- c.fillStyle=ink.red;c.beginPath();c.moveTo(0,height*.5);
- c.quadraticCurveTo(width*.4,-height*.94,width,height*.55);
- c.quadraticCurveTo(width*.46,-height*.38,0,height*.5);c.fill();
- c.strokeStyle=ink.glint;c.lineWidth=1.2;c.beginPath();c.moveTo(width*.16,0);
- c.quadraticCurveTo(width*.52,-height*.48,width*.94,height*.42);c.stroke();
-}
-function swordPass(c,art,ink,angle,reach,phase,row){
- if(phase<0)return;
- const p=clamp(phase),sweep=1-(1-p)**2.4,swing=Math.sin(p*Math.PI);
- const width=reach*(.06+.94*sweep),tail=-reach*.5;
- const breadth=reach*bladeHeight/bladeWidth*(.24+.76*sweep)*(1+.09*swing);
- const tipY=breadth*(bladeTipY-bladePivotY);
- c.save();c.rotate(angle);c.translate(tail,0);if(row===1)c.scale(1,-1);
- c.globalAlpha*=1-.19*smooth01((phase-1)/2);
- if(swing>.01){
-  // The cutting edge leads. Its fainter wake fans out from the same moving tip.
-  c.save();c.translate(width,tipY);c.rotate(-.14*swing);c.globalAlpha*=.37*swing;
-  c.translate(-width,-tipY);drawBladeTrail(c,art,row,ink,width,breadth);c.restore();
+function warningSword(c,clone,side,progress){
+ warningBlade??={
+  ink:new Path2D('M-49 -49 Q-37 -34 -27 -17 L-31 -24 Q-14 -8 0 4 Q24 22 53 44 L43 33 L54 40 Q29 14 3 -3 Q-25 -28 -49 -49Z'),
+  body:new Path2D('M-41 -62 C-39 -40 -24 -16 -2 2 Q23 26 54 39 Q28 24 3 -3 C-19 -24 -34 -42 -41 -62Z'),
+  light:new Path2D('M-41 -62 C-36 -41 -23 -19 .5 1 Q28 25 54 39 Q30 26 2.5 -2 C-20 -22 -34 -41 -41 -62Z'),
+  bristle:new Path2D('M-44 -42 Q-35 -31 -28 -21 M-39 -32 L-33 -24 M27 22 Q41 34 52 41')
+ };
+ c.save();c.scale(side,1);
+ if(progress<1){
+  // The complete faint edge gives immediate notice while the sharp fronts sweep down.
+  c.save();c.globalAlpha*=.35*(1-progress);c.fillStyle=clone?'#a98cb4':'#9c1939';c.fill(warningBlade.body);c.restore();
+  if(progress<=0){c.restore();return;}
+  const front=-85+146*progress;
+  c.beginPath();c.moveTo(-70,-85);c.lineTo(70,-85);c.lineTo(70,front+14);c.lineTo(-70,front-14);c.closePath();c.clip();
  }
- drawBladeTrail(c,art,row,ink,width,breadth);
- if(swing>.01){
-  c.globalAlpha*=swing;c.fillStyle=ink.glint;c.beginPath();
-  c.moveTo(width+3,tipY+1);c.quadraticCurveTo(width-4,tipY-4,width-14,tipY-5);
-  c.quadraticCurveTo(width-4,tipY,width+3,tipY+1);c.fill();
- }
+ c.fillStyle=clone?'#564b60':'#4c1523';c.fill(warningBlade.ink);
+ c.strokeStyle=c.fillStyle;c.lineWidth=.85;c.stroke(warningBlade.bristle);
+ c.fillStyle=clone?'#9b82ad':'#e7234c';c.fill(warningBlade.body);
+ c.fillStyle=clone?'#e8dfed':'#fff3f1';c.fill(warningBlade.light);
  c.restore();
 }
-function swordCross(c,ink,clone,age,still){
- const art=bladeArt(clone),first=still?1:age/.16,second=still?1:(age-.17)/.15;
- swordPass(c,art,ink,.69,124,first,0);
- swordPass(c,art,ink,Math.PI-.80,110,second,1);
- if(still)return;
- // A few departing steel sparks at contact, rather than a stationary star at the centre.
- const spark=(age-.205)/.14;
- if(spark<=0||spark>=1)return;
- c.save();c.globalAlpha*=Math.sin(Math.PI*spark)*(1-spark);c.strokeStyle=ink.glint;c.lineWidth=1.2;
- c.beginPath();
- for(const angle of [-1.25,-.30,2.58]){
-  const r=3+18*spark,dx=Math.cos(angle),dy=Math.sin(angle);
-  c.moveTo(dx*r,dy*r);c.lineTo(dx*(r+5-3*spark),dy*(r+5-3*spark));
- }
- c.stroke();c.restore();
+function referenceCross(c,clone,first,second){
+ warningSword(c,clone,1,first);warningSword(c,clone,-1,second);
 }
 function assassinationMark(c,action,time,clone){
- const charge=clamp(1-(action.until-time)/.55),ink=clone?cloneInk:crimsonInk;
+ const charge=clamp(1-(action.until-time)/.55);
  c.save();c.translate(action.point.x,action.point.y);
- // Keep the danger footprint visible from the first frame through both sword passes.
- c.strokeStyle=ink.ring;c.fillStyle=ink.wash;c.lineWidth=1.4;c.lineCap='round';
+ // The ground indicator stays on the 58px damage radius until the cut lands.
+ c.strokeStyle=clone?'#9d869f99':'#c73837c4';c.fillStyle=clone?'#8f759712':'#dc343015';c.lineWidth=1.4;c.lineCap='round';
  c.beginPath();c.arc(0,0,58,0,TAU);c.fill();c.beginPath();
  for(let i=0;i<4;i++){
   const heading=i*TAU/4,span=.24+.30*charge;
   c.moveTo(58*Math.cos(heading-span),58*Math.sin(heading-span));c.arc(0,0,58,heading-span,heading+span);
  }
- c.stroke();swordCross(c,ink,clone,.55*charge,reduce?.matches);c.restore();
+ c.stroke();
+ const still=reduce?.matches;
+ if(!still)c.globalAlpha*=.72+.28*smooth01((charge-.57)/.43);
+ referenceCross(c,clone,still?1:smooth01(charge/.40),still?1:smooth01((charge-.26)/.42));
+ c.restore();
 }
 function ground(c,g,terrain){
  for(const h of g.roomCampaign?.rotation?.hazards||[]){
@@ -487,38 +468,50 @@ function smokeBomb(c,e){
  c.restore();
 }
 function assassinationCut(c,e,q){
- const age=e.max-e.t,size=(e.mini?117:137)*figureScale,dx=Math.cos(e.angle),dy=Math.sin(e.angle);
- const ink=e.clone?cloneInk:crimsonInk;
- // The warning ring ends on impact. Keep the two sword trails visible as the impact begins.
- if(age<.09&&!reduce?.matches){
-  c.save();c.globalAlpha*=1-clamp(age/.09);swordCross(c,ink,e.clone,.55+age,false);c.restore();
+ const age=e.max-e.t,still=reduce?.matches,clone=!!e.clone;
+ const travel=1-(1-clamp(q))**2,fade=1-smooth01((age-.10)/.235);
+ if(ninjaSheet.naturalWidth&&!still&&q<.55){
+  const dx=Math.cos(e.angle),dy=Math.sin(e.angle);
+  c.save();c.globalAlpha*=.16*(1-q/.55);
+  c.translate(-dx*(17+8*q),-dy*(17+8*q));c.scale(dx>=0?-1:1,1);
+  stamp(c,ninjaSheet,5,(e.mini?117:137)*figureScale);c.restore();
  }
- if(ninjaSheet.naturalWidth&&!reduce?.matches&&q<.70){
-  c.save();c.globalAlpha*=.24*(1-q/.70);
-  c.translate(-dx*(24+8*q),-dy*(24+8*q));c.scale(dx>=0?-1:1,1);stamp(c,ninjaSheet,5,size);c.restore();
+ if(!still&&!clone){
+  // Smoke lifts from the struck floor and lingers after the bright cuts have cleared.
+  const puff=smokeCloudTexture(),seed=(e.seed||0)*.67;
+  c.save();c.globalAlpha*=.72*smooth01(age/.06)*(1-smooth01((q-.46)/.54));
+  for(let i=0;i<6;i++){
+   const a=seed+i*2.4,r=10+(19+i%3*6)*travel,sz=14+(12+i%3*4)*travel;
+   const x=Math.cos(a)*r,y=Math.sin(a)*r*.75-12*q;
+   c.drawImage(puff,x-sz*.5,y-sz*.5,sz,sz);
+  }
+  c.restore();
  }
- const sweep=1-(1-clamp(age/.16))**2;
- c.save();c.translate(0,-20);c.rotate(e.angle);c.globalAlpha*=1-clamp((age-.13)/(e.max-.13));
- if(!reduce?.matches&&sweep<1){
-  // Reveal around the locked strike origin, from the upper heel to the lower cutting tip.
-  c.beginPath();c.moveTo(0,0);c.arc(0,0,96,-2.35,-2.35+.38+4.32*sweep);c.closePath();c.clip();
+ // Both strokes share the locked world-space origin and the screen orientation of the warning.
+ const width=still?155:130+32*smooth01(age/.055)+5*smooth01((age-.11)/.20);
+ const opacity=(clone ? .5 : still ? .76 : 1)*fade;
+ if(opacity>0&&!drawImpactArt(c,clone,width,opacity)){
+  c.save();c.globalAlpha*=opacity;c.scale(width/125,width/125);referenceCross(c,clone,1,1);
+  oval(c,0,0,clone?3:6,clone?3:5,clone?'#dccde9':'#fff5eb');c.restore();
  }
- c.fillStyle=ink.edge;c.beginPath();c.moveTo(-27,-43);c.quadraticCurveTo(-4,-43,15,-37);
- c.lineTo(8,-42);c.quadraticCurveTo(29,-36,37,-29);c.lineTo(33,-35);
- c.bezierCurveTo(64,-19,73,5,49,23);c.lineTo(55,21);
- c.bezierCurveTo(36,41,7,46,-30,42);c.bezierCurveTo(-3,42,32,27,39,8);
- c.bezierCurveTo(47,-14,21,-35,-27,-43);c.fill();
- c.fillStyle=ink.body;c.beginPath();c.moveTo(-10,-39);c.bezierCurveTo(63,-29,78,20,4,39);
- c.bezierCurveTo(56,17,58,-17,-10,-39);c.fill();
- c.fillStyle=ink.red;c.beginPath();c.moveTo(4,-36);c.bezierCurveTo(66,-21,62,20,-11,41);
- c.bezierCurveTo(48,21,60,-11,4,-36);c.fill();
- c.fillStyle=ink.light;c.beginPath();c.moveTo(39,-21);c.bezierCurveTo(69,5,42,30,-14,41);
- c.bezierCurveTo(38,28,62,6,39,-21);c.fill();
- c.fillStyle=ink.glint;c.beginPath();c.moveTo(49,-4);c.bezierCurveTo(55,17,29,33,-12,40);
- c.bezierCurveTo(27,31,51,15,49,-4);c.fill();
- c.strokeStyle=ink.edge;c.lineWidth=1.25;c.lineCap='round';c.beginPath();
- c.moveTo(-32,-44);c.quadraticCurveTo(-4,-45,18,-38);c.moveTo(29,-39);c.quadraticCurveTo(53,-29,61,-12);
- c.moveTo(62,8);c.quadraticCurveTo(60,25,32,36);c.moveTo(17,40);c.quadraticCurveTo(-1,46,-26,44);c.stroke();
+ if(still||clone)return;
+ const flash=1-smooth01(age/.10);
+ if(flash>0){
+  c.save();c.globalAlpha*=.8*flash;c.fillStyle='#fff8ed';
+  c.beginPath();
+  for(let i=0;i<16;i++){
+   const a=i*Math.PI/8-.09,r=i%2?3.5:(i%4?11:16)*(.66+.34*flash);
+   if(i===0)c.moveTo(r*Math.cos(a),r*Math.sin(a));else c.lineTo(r*Math.cos(a),r*Math.sin(a));
+  }
+  c.closePath();c.fill();c.restore();
+ }
+ c.save();c.globalAlpha*=1-smooth01((q-.25)/.75);c.lineCap='round';
+ for(let i=0;i<10;i++){
+  const a=i*TAU/10+.16*Math.sin(2.4*i+(e.seed||0)),dx=Math.cos(a),dy=Math.sin(a);
+  const r=12+(32+(i%4)*9)*travel,length=2+(1-q)*(i%3+4),drop=9*q*q;
+  c.strokeStyle=i%3?'#ffbd7e':'#ed4e48';c.lineWidth=i%3?1.2:1.9;
+  c.beginPath();c.moveTo(dx*r,dy*r+drop);c.lineTo(dx*(r+length),dy*(r+length)+drop);c.stroke();
+ }
  c.restore();
 }
 function event(c,e){
