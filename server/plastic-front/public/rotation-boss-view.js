@@ -269,25 +269,28 @@ function tide(c,g,h,terrain){
 }
 const crimsonInk={edge:'#24141a',body:'#972039',red:'#e93832',light:'#ff9e72',glint:'#fff2d5',ring:'#c73837c4',wash:'#dc343015'};
 const cloneInk={edge:'#39303f',body:'#65566f',red:'#ad95b5',light:'#d8c3dd',glint:'#f0e2f2',ring:'#9d869f99',wash:'#8f759712'};
-function inkCrossStroke(c,ink){
- // The split ends and fine, offset bristles stay at fixed positions as the mark tightens.
- c.fillStyle=ink.edge;c.beginPath();c.moveTo(-46,-1);
- c.lineTo(-28,-1);c.lineTo(-37,-3.6);c.lineTo(-19,-2.7);c.lineTo(-27,-5.1);
- c.quadraticCurveTo(-5,-4.8,9,-3.3);c.lineTo(25,-3.6);c.lineTo(21,-1.9);c.lineTo(45,-3);
- c.lineTo(31,-.7);c.lineTo(49,-1);c.lineTo(23,2.3);c.lineTo(31,2.7);
- c.quadraticCurveTo(6,6.1,-12,4.5);c.lineTo(-35,3.4);c.lineTo(-26,1.7);c.closePath();c.fill();
- c.fillStyle=ink.body;c.beginPath();c.moveTo(-35,-1.5);c.quadraticCurveTo(-6,-4.2,36,-1.6);
- c.quadraticCurveTo(-4,6,-35,-1.5);c.fill();
- c.fillStyle=ink.red;c.beginPath();c.moveTo(-27,-1);c.quadraticCurveTo(0,-2.9,31,-1.4);
- c.quadraticCurveTo(0,3.8,-27,-1);c.fill();
- c.strokeStyle=ink.edge;c.lineWidth=.85;c.beginPath();c.moveTo(-44,-3.4);
- c.quadraticCurveTo(-32,-2.4,-23,-3.4);c.moveTo(16,5.1);c.quadraticCurveTo(26,4.1,41,.8);c.stroke();
- c.strokeStyle=ink.light;c.lineWidth=1.2;c.beginPath();c.moveTo(-15,-.1);c.quadraticCurveTo(0,-1.2,16,-.5);c.stroke();
+let crossBrush;
+function inkCrossStroke(c,ink,angle,length,weight,progress){
+ // Fixed brush geometry keeps the torn ink edges stable while each red cut draws across it.
+ crossBrush??={
+  ink:new Path2D('M-56 7 Q-45 4 -33 -2 L-47 1 Q-33 -6 -17 -8 L-29 -8 Q-12 -12 6 -8 C24 -6 40 -9 56 -15 Q41 -6 25 -3 L37 -5 Q19 3 6 5 L17 5 Q-4 11 -22 8 Q-37 6 -50 13 L-36 5 Z'),
+  channel:new Path2D('M-47 6 Q-30 -4 -9 -7 C9 -9 24 -3 48 -11 Q24 0 7 4 Q-8 8 -23 5 Q-31 4 -47 6Z'),
+  edge:new Path2D('M-48 6 C-22 -5 -20 -6 -3 -5 S23 -2 46 -10 C30 -2 13 3 -2 3 S-24 1 -48 6Z'),
+  light:new Path2D('M-40 4 Q-24 -3 -7 -3 C5 -3 15 0 29 -4 Q11 3 -4 1 Q-21 -1 -40 4Z'),
+  grain:new Path2D('M-51 0 Q-39 -6 -26 -7 M-38 12 Q-27 7 -17 9 M8 -10 Q22 -8 38 -11 M29 -1 L43 -6 M-49 -2 L-45 -4')
+ };
+ c.save();c.rotate(angle);c.scale(length,weight);
+ c.fillStyle=ink.edge;c.fill(crossBrush.ink);
+ c.strokeStyle=ink.edge;c.lineWidth=1.05;c.stroke(crossBrush.grain);
+ c.fillStyle=ink.body;c.fill(crossBrush.channel);
+ c.beginPath();c.rect(-59,-19,118*progress,38);c.clip();
+ c.fillStyle=ink.red;c.fill(crossBrush.edge);
+ c.fillStyle=ink.light;c.fill(crossBrush.light);c.restore();
 }
 function assassinationMark(c,action,time,clone){
  const charge=clamp(1-(action.until-time)/.55),ink=clone?cloneInk:crimsonInk;
  c.save();c.translate(action.point.x,action.point.y);
- // Only the central brushwork tightens. The four outer arcs always trace the 58px hit radius.
+ // The four outer arcs always trace the 58px hit radius.
  c.strokeStyle=ink.ring;c.fillStyle=ink.wash;c.lineWidth=1.4;c.lineCap='round';
  c.beginPath();c.arc(0,0,58,0,TAU);c.fill();c.beginPath();
  for(let i=0;i<4;i++){
@@ -295,10 +298,17 @@ function assassinationMark(c,action,time,clone){
   c.moveTo(58*Math.cos(heading-span),58*Math.sin(heading-span));c.arc(0,0,58,heading-span,heading+span);
  }
  c.stroke();
- const scale=reduce?.matches?1:1.14-.22*charge;
- c.scale(scale,scale);c.rotate(.54);inkCrossStroke(c,ink);
- c.rotate(-1.15);c.scale(.94,1.06);inkCrossStroke(c,ink);
- oval(c,0,-.4,1.4+charge,.8+charge*.65,ink.glint);c.restore();
+ // Both silhouettes read on the first frame. Their cutting edges ignite in succession.
+ const first=reduce?.matches?1:clamp(charge/.32),second=reduce?.matches?1:clamp((charge-.21)/.34);
+ inkCrossStroke(c,ink,-.56,.99,1,first);
+ inkCrossStroke(c,ink,Math.PI+.69,.85,.81,second);
+ if(second>.38){
+  const shine=clamp((second-.38)/.62);
+  c.fillStyle=ink.glint;c.beginPath();c.moveTo(-7*shine,4*shine);
+  c.quadraticCurveTo(-1,0,-6*shine,-4*shine);c.quadraticCurveTo(0,-1,8*shine,-5*shine);
+  c.quadraticCurveTo(1,0,5*shine,4*shine);c.quadraticCurveTo(0,1,-7*shine,4*shine);c.fill();
+ }
+ c.restore();
 }
 function ground(c,g,terrain){
  for(const h of g.roomCampaign?.rotation?.hazards||[]){

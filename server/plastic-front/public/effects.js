@@ -115,7 +115,22 @@ class FrontEffects{
   const body=ctx.createLinearGradient(0,-6,0,6);body.addColorStop(0,'#ff9b79');body.addColorStop(.3,'#f54f37');body.addColorStop(1,'#922929');ctx.fillStyle=body;ctx.beginPath();ctx.moveTo(25,0);ctx.quadraticCurveTo(18,-6,10,-6);ctx.lineTo(-16,-6);ctx.lineTo(-18,0);ctx.lineTo(-16,6);ctx.lineTo(10,6);ctx.quadraticCurveTo(18,6,25,0);ctx.closePath();ctx.fill();ctx.stroke();
   ctx.fillStyle='#f0dfad';ctx.fillRect(2,-6,5,12);ctx.fillStyle='#fff1d0';ctx.fillRect(3,-5,2,3);ctx.fillStyle='#5a6350';ctx.fillRect(-14,-6,3,12);ctx.strokeStyle='#ffc3a5';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-7,-3);ctx.lineTo(10,-3);ctx.stroke();ctx.restore();
  }
- drawLaser(ctx,u,time,presentation={}){const aim=u.sniperAim,t=aim?.target;if(!aim||!t||t.hp<=0||time>=aim.fireAt||u.hp<=0)return false;const a=Math.atan2(t.y-u.y,t.x-u.x),m=this.muzzlePoint({x:u.x,y:u.y,weapon:'sniper',appearance:u.appearance,crouched:presentation.crouched,muzzle:presentation.muzzle,angle:a,origin:true}),endY=t.y-(root.FrontTypes?.[t.type]?.flightHeight||0)-(t.base||t.structure?20:t.team===2?9:28),k=clamp((time-aim.started)/Math.max(.01,aim.fireAt-aim.started),0,1);ctx.save();ctx.globalAlpha=.4+k*.3;ctx.strokeStyle=u.team===0?'#ef2637':'#ff633f';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(m.x,m.y);ctx.lineTo(t.x,endY);ctx.stroke();ctx.globalAlpha=.65;ctx.fillStyle='#ff3b3b';ctx.beginPath();ctx.arc(t.x,endY,2,0,TAU);ctx.fill();ctx.globalAlpha=.35;ctx.beginPath();ctx.arc(t.x,endY,5+3*(1-k),0,TAU);ctx.stroke();ctx.restore();return true;}
+ drawLaser(ctx,u,time,presentation={}){
+  const aim=u.sniperAim,t=aim?.target;
+  if(!aim||!t||t.hp<=0||time>=aim.fireAt||u.hp<=0)return false;
+  const angle=Math.atan2(t.y-u.y,t.x-u.x);
+  const m=this.muzzlePoint({x:u.x,y:u.y,weapon:'sniper',appearance:u.appearance,crouched:presentation.crouched,muzzle:presentation.muzzle,angle,origin:true});
+  const endY=t.y-(root.FrontTypes?.[t.type]?.flightHeight||0)-(t.base||t.structure?20:t.team===2?9:28);
+  const progress=clamp((time-aim.started)/Math.max(.01,aim.fireAt-aim.started),0,1);
+  const friendly=u.team===0;
+  ctx.save();ctx.beginPath();ctx.moveTo(m.x,m.y);ctx.lineTo(t.x,endY);
+  ctx.globalAlpha=(friendly ? .64 : .4)+progress*.3;
+  ctx.strokeStyle=friendly?'#42ef78':'#ff633f';ctx.lineWidth=1.2;ctx.stroke();
+  ctx.globalAlpha=friendly ? .9 : .65;ctx.fillStyle=friendly?'#92ffa5':'#ff3b3b';
+  ctx.beginPath();ctx.arc(t.x,endY,2,0,TAU);ctx.fill();
+  ctx.globalAlpha=friendly ? .7 : .35;ctx.beginPath();ctx.arc(t.x,endY,5+3*(1-progress),0,TAU);ctx.stroke();
+  ctx.restore();return true;
+ }
  drawUltimateArea(ctx,c,state,time){
   ctx.save();ctx.translate(c.x,c.y);if(c.appearance==='shion'){const radius=root.FrontSword?.ultimateRange||170;ctx.strokeStyle='#ff779799';ctx.fillStyle='#a3133820';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(0,0,radius,0,TAU);ctx.fill();ctx.stroke();ctx.restore();return;}const half=(c.appearance==='blaze'?root.FrontFlame.ultimateArc:(root.FrontUltimate?.arc||136*Math.PI/180))/2;ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,c.appearance==='blaze'?root.FrontFlame.ultimateRange:460,state.angle-half,state.angle+half);ctx.closePath();ctx.fillStyle='#d8394820';ctx.fill();ctx.strokeStyle='#ffc17c50';ctx.lineWidth=1.5;ctx.setLineDash([9,13]);ctx.stroke();ctx.setLineDash([]);ctx.strokeStyle='#ffbc82';ctx.globalAlpha=.45+.15*Math.sin(time*8);ctx.beginPath();ctx.ellipse(0,0,23,12,0,0,TAU);ctx.stroke();ctx.restore();
  }
