@@ -2,8 +2,8 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {FrontGame,TYPES}=require('./public/engine.js'),{CoopGame}=require('./public/coop-engine.js');
 const {pack,unpack}=require('./public/autoplay.js');
-function arena(stack=false,coop=false){
- const settings={map:'livingroom-star',captainStackHpMode:stack,realtimeSummons:true};
+function arena(stack=false,coop=false,map='livingroom-star'){
+ const settings={map,captainStackHpMode:stack,realtimeSummons:true};
  const g=coop?new CoopGame({},settings):new FrontGame({},undefined,settings);
  g.phase='playing';g.time=270;g.random=()=>.37;g.units=g.units.filter(u=>u.team===0&&u.type==='leader');return g;
 }
@@ -80,12 +80,13 @@ test('two-to-three shuriken fly after the tell; clones never touch the damage pi
   }
  }
 });
-test('dash follows the locked warning, can be dodged, and only real contact applies ordinary stack damage',()=>{
- for(const stack of [false,true])for(const fake of [false,true])for(const dodge of [false,true]){
-  const g=arena(stack),c=g.commander(0),{body,copies}=group(g),u=fake?copies[0]:body;
+test('real ninja dashes follow the locked warning and hit harder against the solo assault captain',()=>{
+ for(const map of ['livingroom-star','livingroom-assault'])for(const stack of [false,true])for(const fake of [false,true])for(const dodge of [false,true]){
+  const g=arena(stack,false,map),c=g.commander(0),{body,copies}=group(g),u=fake?copies[0]:body;
   u.x=c.x-210;u.y=c.y;u.nextSlashAt=g.time;g.freePosition=()=>true;g.lineClear=()=>true;
   g.updateAssassin(u,.05,g.stats(u));assert.equal(u.assassinAction.phase,'warn');assert.equal(u.assassinAction.until,270.75);
-  const expected=g.stats(u).damage*3*g.defenseFactor(c,u)*(stack?2:1),hp=c.hp;
+  const scale=stack?6:map==='livingroom-assault'?4:3;
+  const expected=g.stats(u).damage*scale*g.defenseFactor(c,u),hp=c.hp;
   if(dodge)c.y+=100;
   for(let i=0;i<10;i++){g.time=270.75+i*.05;g.updateAssassin(u,.05,g.stats(u));}
   assert(Math.abs(hp-c.hp-(fake||dodge?0:expected))<1e-7);

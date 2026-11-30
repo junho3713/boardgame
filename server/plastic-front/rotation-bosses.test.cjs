@@ -11,6 +11,11 @@ function arena(stack=false){
 function spawn(g,type,preview=false){
  g.time=preview?420:480;g.spawnRoomAssaultBoss(type,null,2,preview);return g.activeBoss();
 }
+function prepareVeteran(g){
+ g.level=40;Object.assign(g.abilities,{health:5,defense:5});
+ for(const type of ['rifle','mortar','medic','sniper','tank','drone'])g.tech[0][type]=5;
+ g.refreshCommanderHealth();
+}
 const copy=g=>unpack(new FrontGame(),JSON.parse(JSON.stringify(pack(g))));
 const countClones=(g,b)=>g.units.filter(u=>u.ninjaOwner===b.id&&u.assassinClone&&u.hp>0).length;
 test('assassination throws one smoke canister, locks its warning, and cuts at the warned point',()=>{
@@ -103,6 +108,7 @@ for(const stack of [false,true]){
  });
  test('wet lanes, dry gaps, knockback and airborne immunity rules, stack='+stack,()=>{
   const g=arena(stack),c=g.commander(0),b=spawn(g,'kraken'),troop=g.addUnit(0,'tank',c.x,c.y);
+  prepareVeteran(g);
   const h={kind:'tide',source:b,horizontal:true,direction:0,sign:1,length:3000,start:g.time,front:c.x-10,hit:[],offset:c.y-230};
   g.roomCampaign.rotation.hazards=[h];const before=troop.hp;
   g.time+=.05;g.updateRotationHazards(.05);assert.equal(troop.hp,before);assert.ok(!c.toyKnockback);
@@ -186,6 +192,7 @@ test('7 minute preview can time out and the third formal slot still awards exact
 });
 test('Kraken opens from the north, then covers all four edges across a checkpoint',()=>{
  let g=arena(),b=spawn(g,'kraken');
+ prepareVeteran(g);
  const directions=[];
  for(let cast=0;cast<5;cast++){
   if(cast===2){g=copy(g);b=g.activeBoss();}
@@ -229,6 +236,7 @@ test('kraken rage chains from a different edge, casts five bombs and accelerates
 });
 test('the swell crests 15% into the locked view, then a low wash sweeps across the captain once',()=>{
  const g=arena(),b=spawn(g,'kraken'),c=g.commander(0),water=globalThis.FrontTideRules;
+ prepareVeteran(g);
  c.y=520;g.viewport={width:1200,height:800};g.camera={x:c.x,y:500};g.updateKraken(b,.05,g.stats(b));
  for(let i=0;i<2;i++){g.time=b.krakenClock.water;g.updateKraken(b,.05,g.stats(b));}
  const plan=g.roomCampaign.rotation,h=plan.hazards.find(v=>v.kind==='tide');
@@ -274,6 +282,59 @@ test('boomerang pauses for 1.3 seconds, turns to its moving owner and can hit ag
  g.roomCampaign.rotation.hazards=[h];g.updateRotationHazards(.15);assert.equal(h.stage,'hold');assert.ok(h.hit.includes(c.id));
  const hp=c.hp,end=h.x;g.time+=1.29;g.updateRotationHazards(.05);assert.equal(h.x,end);
  b.x-=35;g.time+=.02;g.updateRotationHazards(.12);assert.equal(h.stage,'back');assert.ok(h.x<end&&c.hp<hp);
+});
+
+function measurePatternHit(type,kind,{slot=3,preview=false,stack=false,coop=false,shield=false,dry=false}={}){
+ const g=arena(stack),c=g.commander(0);
+ g.time=config.rotation.slots[slot].at-(preview?60:0);
+ prepareVeteran(g);
+ if(coop){g.coop=true;c.coopOwner=0;}
+ g.spawnRoomAssaultBoss(type,null,slot,preview);
+ const b=g.activeBoss();
+ if(shield){
+  const drone=g.addUnit(0,'drone',c.x+40,c.y);
+  g.updateSupportDrone(drone,c,.016,g.stats(drone),[]);
+  assert.ok(Math.abs(c.droneShield.hp-340.2432)<1e-8);
+ }
+ const hp=c.hp,shieldHp=c.droneShield?.hp??0,defenseFactor=g.defenseFactor(c,b);
+ Object.assign(b,{x:c.x-18,y:c.y});
+ if(kind==='dash'||kind==='cross'){
+  b.assassinAction={phase:kind,until:g.time,angle:0,left:30,hit:[],point:{x:c.x,y:c.y}};
+  g.updateNinjaBoss(b,.05,g.stats(b));
+ }else{
+  const h={kind,source:b,x:b.x,y:b.y,stage:'out',angle:0,left:90,hit:[],at:g.time,
+   points:[{x:c.x,y:c.y}],horizontal:true,sign:1,direction:0,length:3000,
+   front:c.x-10,start:g.time-.05,offset:c.y-(dry?250:85)};
+  g.roomCampaign.rotation.hazards=[h];g.updateRotationHazards(.05);
+ }
+ return {loss:hp-c.hp,shieldHp,damage:b.slotDamage*defenseFactor,knockback:c.toyKnockback};
+}
+
+test('late solo bosses use the stronger pattern damage against the captain',()=>{
+ for(const [type,kind,scale] of [
+  ['ninjaAssassin','windmill',1.25],['ninjaAssassin','star',.8],['ninjaAssassin','dash',2.35],['ninjaAssassin','cross',3.1],
+  ['kraken','foam',.9],['kraken','geyser',2.8],['kraken','tide',3.15]
+ ])for(const slot of [2,3]){
+  const {loss,damage}=measurePatternHit(type,kind,{slot});
+  assert.ok(Math.abs(loss-damage*scale)<1e-8,`${type} ${kind} at slot ${slot+1}: ${loss}`);
+ }
+ for(const [type,kind,scale] of [['ninjaAssassin','cross',3.1],['kraken','tide',3.15]]){
+  const {loss,damage,shieldHp}=measurePatternHit(type,kind,{shield:true});
+  assert.ok(loss>0);
+  assert.ok(Math.abs(loss-(damage*scale-shieldHp))<1e-8);
+ }
+ const gap=measurePatternHit('kraken','tide',{dry:true,shield:true});
+ assert.equal(gap.loss,0);assert.equal(gap.knockback,undefined);
+});
+
+test('preview, early and co-op encounters and stacked commanders retain previous pattern damage',()=>{
+ for(const [type,kind,scale] of [['ninjaAssassin','cross',1.65],['kraken','tide',1.5]]){
+  for(const options of [{preview:true},{slot:0},{coop:true},{stack:true}]){
+   const {loss,damage}=measurePatternHit(type,kind,options);
+   const expected=damage*scale*(options.stack?2.6:1);
+   assert.ok(Math.abs(loss-expected)<1e-8,`${type} ${JSON.stringify(options)}: ${loss}`);
+  }
+ }
 });
 
 test('each heavy pattern carries through one extra stack line and spares the third',()=>{

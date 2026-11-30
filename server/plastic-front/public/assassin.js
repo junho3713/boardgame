@@ -1,7 +1,7 @@
 /* Room encounter shared by the client, co-op authority and background simulation. */
 (function(root){'use strict';
 const rules={from:270,interval:28,portalDelay:1.4,secondBodyAt:600,throwPeriod:2.2,throwWindup:.45,
- dashPeriod:4.5,dashWindup:.75,dashSpeed:920,dashDamage:3,retreat:.5,starSpeed:510,starRange:390,hide:.35};
+ dashPeriod:4.5,dashWindup:.75,dashSpeed:920,dashDamage:3,soloCaptainDashDamage:4,retreat:.5,starSpeed:510,starRange:390,hide:.35};
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const CLONE_SPACING=116,STAR_SPREAD=.092;
 function throwVector(u,a){
@@ -159,7 +159,10 @@ function install({FrontGame}){
     const clear=this.lineClear(from,to,this.collisionRadius(u))&&this.freePosition(to.x,to.y,this.collisionRadius(u));
     if(clear){this.move(u,to.x-u.x,to.y-u.y,dt,rules.dashSpeed);a.left-=step;
      const victim=!a.hit&&hitAlong(this,u,from,u,8);
-     if(victim){impact(this,u,victim,s.damage*rules.dashDamage);a.hit=true;}
+     if(victim){
+      const scale=victim.type==='leader'&&this.isSoloAssaultRotation()?rules.soloCaptainDashDamage:rules.dashDamage;
+      impact(this,u,victim,s.damage*scale);a.hit=true;
+     }
     }
     if(!clear||a.left<=.01){a.phase='retreat';a.until=this.time+rules.retreat;}
     return;

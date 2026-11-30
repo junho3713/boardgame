@@ -184,7 +184,7 @@ test('a troop processed first cannot lower the captain’s damage from the same 
  for(const kind of ['geyser','mortar']){
   const g=scene(),c=g.commander(0),tank=soldier(g,'tank');
   const mark={x:1500,y:3200};Object.assign(c,mark);Object.assign(tank,mark);
-  g.units=[tank,c];g.lineClear=()=>true;
+  c.hp=c.maxHp=1000;g.units=[tank,c];g.lineClear=()=>true;
   let source,raw,force;
   if(kind==='geyser'){
    g.spawnRoomAssaultBoss('kraken',null,2);source=g.activeBoss();
@@ -196,7 +196,10 @@ test('a troop processed first cannot lower the captain’s damage from the same 
    g.launchMortar(source,c,{damage:raw});g.time=g.mortarShells[0].landAt;
    force=()=>g.updateMortars();
   }
-  const full=u=>raw*(kind==='mortar'?multiplier('mortar',u.type):1)*g.defenseFactor(u,source);
+  const full=u=>{
+   const damage=kind==='mortar'?raw*multiplier('mortar',u.type):u===c?source.slotDamage*2.8:raw;
+   return damage*g.defenseFactor(u,source);
+  };
   force();
   near(c.maxHp-c.hp,full(c));
   near(tank.maxHp-tank.hp,full(tank)*(kind==='mortar'?.2:.1));

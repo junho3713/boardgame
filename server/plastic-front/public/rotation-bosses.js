@@ -6,6 +6,10 @@ const TAU=Math.PI*2,dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const NINJA_BURST={warning:.5,count:6};
 const bearing=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
 const WATER={period:310,wet:216,width:28,speed:850,warning:1.5,bombRadius:52,motion:tideMotion};
+const ATTACK_DAMAGE={
+ standard:{windmill:.92,star:.64,dash:1.12,ambush:1.65,foam:.7,geyser:1.3,tide:1.5},
+ soloCaptain:{windmill:1.25,star:.8,dash:2.35,ambush:3.1,foam:.9,geyser:2.8,tide:3.15}
+};
 // Integrating the speed between keys gives the position of the same crest
 // used by the renderer and the swept hit test. Impact is the fourth key.
 const tideKeys=makeTideProfile([[.22,295],[.98,145],[.42,690],[.48,WATER.speed]]);
@@ -66,16 +70,17 @@ function validVictims(g,u){
   g.canTarget(u,t)&&!g.commanderHitProtected(t)&&!g.isDroneStealthed?.(t)&&
   !(g.coop&&g.time<(g.coopInvulnerable?.[t.coopOwner]||0))&&g.time>=(t.stackGuardUntil||0));
 }
-function strike(g,u,t,power,control){
+function strike(g,u,t,damage,pattern,control){
  if(u.assassinClone){fx(g,'assassinPuff',t,.24);return;}
- g.damage(t,power,u);
+ const soloCaptain=t.type==='leader'&&u.boss&&!u.miniBoss&&u.rotationSlot>=2&&g.isSoloAssaultRotation();
+ g.damage(t,damage*ATTACK_DAMAGE[soloCaptain?'soloCaptain':'standard'][pattern],u);
  if(!control||t.hp<=0||g.isStationary(t))return;
  const {angle=0,travel=0,duration,height}=control;
  g.pushWithFoam(t,angle,travel,duration,height);
 }
-function krakenStrike(g,cast,target,damage,control){
+function krakenStrike(g,cast,target,pattern,control){
  const boss=cast.source;
- strike(g,boss,target,damage,control);
+ strike(g,boss,target,boss.slotDamage,pattern,control);
  if(cast.recovered)return;
  cast.recovered=true;
  const healed=g.heal(boss,Math.round(boss.maxHp*.01));
@@ -85,10 +90,10 @@ function lineDistance(t,a,b){
  const x=b.x-a.x,y=b.y-a.y,q=Math.max(0,Math.min(1,((t.x-a.x)*x+(t.y-a.y)*y)/(x*x+y*y||1)));
  return Math.hypot(t.x-a.x-q*x,t.y-a.y-q*y);
 }
-function cut(g,u,from,to,width,damage,hit){
+function cut(g,u,from,to,width,damage,pattern,hit){
  for(const t of validVictims(g,u)){
   if(hit.includes(t.id)||lineDistance(t,from,to)>width+g.collisionRadius(t))continue;
-  hit.push(t.id);strike(g,u,t,damage);
+  hit.push(t.id);strike(g,u,t,damage,pattern);
  }
 }
 function place(g,center,angle,radius,bodyRadius=24){
@@ -139,7 +144,7 @@ function flyStar(g,h,dt){
  const back=h.stage==='back',angle=back?bearing(h,u):h.angle;
  const remaining=back?dist(h,u):h.left,step=Math.min(remaining,dt*(returning?475:245));
  const to={x:h.x+Math.cos(angle)*step,y:h.y+Math.sin(angle)*step};
- cut(g,u,h,to,returning?17:6,u.slotDamage*(returning?.92:.64),h.hit);
+ cut(g,u,h,to,returning?17:6,u.slotDamage,returning?'windmill':'star',h.hit);
  if(u.assassinClone&&h.hit.length)return false;
  Object.assign(h,to);h.angle=angle;
  if(!back)h.left-=step;
@@ -222,7 +227,7 @@ function install({FrontGame}){
    }else if(a.phase==='dash'){
     const from={x:u.x,y:u.y},step=Math.min(a.left,1020*dt),dx=Math.cos(a.angle),dy=Math.sin(a.angle);
     this.move(u,dx*step,dy*step,dt,1020);const moved=dist(from,u);a.left-=step;
-    cut(this,u,from,u,14,s.damage*1.12,a.hit);
+    cut(this,u,from,u,14,s.damage,'dash',a.hit);
     if(moved>=step*.65&&a.left>.01)return;
     a.phase='burst';a.until=now+NINJA_BURST.warning;return;
    }else if(a.phase==='burst'){
@@ -234,7 +239,7 @@ function install({FrontGame}){
    }else if(a.phase==='cross'){
     Object.assign(u,a.point);u.face=a.angle;u.ninjaStrikeAt=now;
     fx(this,'ninjaCut',u,.38,{clone:!!u.assassinClone,angle:a.angle,mini:!!body.miniBoss});
-    for(const t of validVictims(this,u))if(dist(u,t)<=58+this.collisionRadius(t))strike(this,u,t,s.damage*1.65);
+    for(const t of validVictims(this,u))if(dist(u,t)<=58+this.collisionRadius(t))strike(this,u,t,s.damage,'ambush');
    }
    u.assassinAction=null;return;
   }
@@ -297,7 +302,7 @@ function install({FrontGame}){
     for(const t of validVictims(this,u)){
      const along=h.horizontal?t.x:t.y,cross=h.horizontal?t.y:t.x;
      if(h.hit.includes(t.id)||!waterLane(cross,h.offset)||along<Math.min(old,h.front)-WATER.width||along>Math.max(old,h.front)+WATER.width)continue;
-     h.hit.push(t.id);krakenStrike(this,h,t,u.slotDamage*1.5,{angle:h.direction*Math.PI/2,travel:148,duration:.34,height:10});
+     h.hit.push(t.id);krakenStrike(this,h,t,'tide',{angle:h.direction*Math.PI/2,travel:148,duration:.34,height:10});
     }
     if(finished){
      keep=false;if(h.again)startWave(this,u,false,h.direction);
@@ -307,7 +312,7 @@ function install({FrontGame}){
     if(!foam&&points.length)this.notify('explosion',{kind:'krakenGeyser',x:points[0].x,y:points[0].y,team:u.team});
     for(const t of validVictims(this,u)){
      const point=points.find(v=>dist(t,v)<=radius+this.collisionRadius(t));if(!point)continue;
-     krakenStrike(this,h,t,u.slotDamage*(foam?.7:1.3),foam?{angle:bearing(h,t),travel:132,duration:.3,height:8}:{duration:1.2,height:48});
+     krakenStrike(this,h,t,h.kind,foam?{angle:bearing(h,t),travel:132,duration:.3,height:8}:{duration:1.2,height:48});
     }
     for(const point of points)fx(this,foam?'bubbleFoamImpact':'waterColumn',point,foam?.45:.65,{radius,angle:0});
     keep=false;
