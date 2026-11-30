@@ -7,8 +7,8 @@ const NINJA_BURST={warning:.5,count:6};
 const bearing=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
 const WATER={period:310,wet:216,width:28,speed:850,warning:1.5,bombRadius:52,motion:tideMotion};
 const ATTACK_DAMAGE={
- standard:{windmill:.92,star:.64,dash:1.12,ambush:1.65,foam:.7,geyser:1.3,tide:1.5},
- soloCaptain:{windmill:1.25,star:.8,dash:2.35,ambush:3.1,foam:.9,geyser:2.8,tide:3.15}
+ standard:{windmill:.92,star:.64,dash:1.12,ambush:1.65,foam:.7,geyser:1.3,tide:1.5,tideFollowUp:1.5},
+ soloCaptain:{windmill:1.25,star:.8,dash:2.35,foam:.9,geyser:2.8}
 };
 // Integrating the speed between keys gives the position of the same crest
 // used by the renderer and the swept hit test. Impact is the fourth key.
@@ -73,7 +73,13 @@ function validVictims(g,u){
 function strike(g,u,t,damage,pattern,control){
  if(u.assassinClone){fx(g,'assassinPuff',t,.24);return;}
  const soloCaptain=t.type==='leader'&&u.boss&&!u.miniBoss&&u.rotationSlot>=2&&g.isSoloAssaultRotation();
- g.damage(t,damage*ATTACK_DAMAGE[soloCaptain?'soloCaptain':'standard'][pattern],u);
+ let power=damage*((soloCaptain?ATTACK_DAMAGE.soloCaptain[pattern]:undefined)??ATTACK_DAMAGE.standard[pattern]);
+ if(soloCaptain&&(pattern==='ambush'||pattern==='tide'||pattern==='tideFollowUp')){
+  // Armor reduces the five-point bonus within each health damage band.
+  const minimum=pattern==='tideFollowUp'?.25:u.rotationSlot===2?.35:.45;
+  power=t.maxHp*(minimum/g.defenseFactor(t,u)+.05);
+ }
+ g.damage(t,power,u);
  if(!control||t.hp<=0||g.isStationary(t))return;
  const {angle=0,travel=0,duration,height}=control;
  g.pushWithFoam(t,angle,travel,duration,height);
@@ -124,7 +130,7 @@ function startWave(g,u,again,previousDirection){
  const profile=makeTideProfile([[.22,riseSpeed],[.58,riseSpeed*.5],[.24,impactSpeed],[.32,WATER.speed]]);
  const [,riseStart,,landing]=profile,breakAt=origin+sign*(landing.distance-riseStart.distance);
  hazards(g).push({kind:'tide',source:u,direction,horizontal,sign,length,offset:g.random()*WATER.period,
-  warnAt:g.time,start:g.time+WATER.warning,origin,end,front:origin,breakAt,profile,again,hit:[]});
+  warnAt:g.time,start:g.time+WATER.warning,origin,end,front:origin,breakAt,profile,again,followUp:previousDirection!==undefined,hit:[]});
 }
 function bombs(g,u,c){
  const count=u.hp<=u.maxHp*.5?5:4,angle=g.random()*TAU;
@@ -302,7 +308,7 @@ function install({FrontGame}){
     for(const t of validVictims(this,u)){
      const along=h.horizontal?t.x:t.y,cross=h.horizontal?t.y:t.x;
      if(h.hit.includes(t.id)||!waterLane(cross,h.offset)||along<Math.min(old,h.front)-WATER.width||along>Math.max(old,h.front)+WATER.width)continue;
-     h.hit.push(t.id);krakenStrike(this,h,t,'tide',{angle:h.direction*Math.PI/2,travel:148,duration:.34,height:10});
+     h.hit.push(t.id);krakenStrike(this,h,t,h.followUp?'tideFollowUp':'tide',{angle:h.direction*Math.PI/2,travel:148,duration:.34,height:10});
     }
     if(finished){
      keep=false;if(h.again)startWave(this,u,false,h.direction);

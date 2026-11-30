@@ -307,24 +307,67 @@ function measurePatternHit(type,kind,{slot=3,preview=false,stack=false,coop=fals
    front:c.x-10,start:g.time-.05,offset:c.y-(dry?250:85)};
   g.roomCampaign.rotation.hazards=[h];g.updateRotationHazards(.05);
  }
- return {loss:hp-c.hp,shieldHp,damage:b.slotDamage*defenseFactor,knockback:c.toyKnockback};
+ return {loss:hp-c.hp,shieldHp,damage:b.slotDamage*defenseFactor,maxHp:c.maxHp,defenseFactor,knockback:c.toyKnockback};
 }
 
 test('late solo bosses use the stronger pattern damage against the captain',()=>{
  for(const [type,kind,scale] of [
-  ['ninjaAssassin','windmill',1.25],['ninjaAssassin','star',.8],['ninjaAssassin','dash',2.35],['ninjaAssassin','cross',3.1],
-  ['kraken','foam',.9],['kraken','geyser',2.8],['kraken','tide',3.15]
+  ['ninjaAssassin','windmill',1.25],['ninjaAssassin','star',.8],['ninjaAssassin','dash',2.35],
+  ['kraken','foam',.9],['kraken','geyser',2.8]
  ])for(const slot of [2,3]){
   const {loss,damage}=measurePatternHit(type,kind,{slot});
   assert.ok(Math.abs(loss-damage*scale)<1e-8,`${type} ${kind} at slot ${slot+1}: ${loss}`);
  }
- for(const [type,kind,scale] of [['ninjaAssassin','cross',3.1],['kraken','tide',3.15]]){
-  const {loss,damage,shieldHp}=measurePatternHit(type,kind,{shield:true});
-  assert.ok(loss>0);
-  assert.ok(Math.abs(loss-(damage*scale-shieldHp))<1e-8);
+});
+
+test('ambush and the first tide deal their solo captain health share before shield absorption',()=>{
+ for(const [type,kind] of [['ninjaAssassin','cross'],['kraken','tide']]){
+  for(const [slot,base] of [[2,.35],[3,.45]])for(const shield of [false,true]){
+   const {loss,maxHp,shieldHp,defenseFactor}=measurePatternHit(type,kind,{slot,shield});
+   assert.equal(defenseFactor,100/149);
+   const expected=maxHp*(base+.05*defenseFactor)-shieldHp;
+   assert.ok(Math.abs(loss-expected)<1e-8,`${type} at slot ${slot+1}: ${loss} != ${expected}`);
+  }
  }
  const gap=measurePatternHit('kraken','tide',{dry:true,shield:true});
  assert.equal(gap.loss,0);assert.equal(gap.knockback,undefined);
+});
+
+test('an actual enraged follow-up keeps the smaller hit across a checkpoint, and an ordinary tide hits like an opener',()=>{
+ const checkTide=(game,wave,base)=>{
+  const captain=game.commander(0),hp=captain.hp;
+  const expected=captain.maxHp*(base+.05*game.defenseFactor(captain,wave.source));
+  captain[wave.horizontal?'x':'y']=wave.origin;
+  captain[wave.horizontal?'y':'x']=wave.offset+2*310+75;
+  game.time=wave.start+.01;
+  game.updateRotationHazards(.01);
+  assert.deepEqual(wave.hit,[captain.id]);
+  assert.ok(Math.abs(hp-captain.hp-expected)<1e-8);
+ };
+ for(const [slot,base] of [[2,.35],[3,.45]])for(const enraged of [false,true]){
+  const g=arena();g.time=config.rotation.slots[slot].at;
+  g.spawnRoomAssaultBoss('kraken',null,slot);
+  const b=g.activeBoss();prepareVeteran(g);
+  if(enraged)b.hp=b.maxHp/2;
+  b.krakenClock={shield:g.time+20,foam:g.time+20,water:g.time,move:1};
+  g.updateKraken(b,.05,g.stats(b));
+  const first=g.roomCampaign.rotation.hazards.find(h=>h.kind==='tide');
+  checkTide(g,first,base);
+  first.front=first.end;g.time+=.1;g.updateRotationHazards(.1);
+  const restored=copy(g),plan=restored.roomCampaign.rotation;
+  const next=plan.hazards.find(h=>h.kind==='tide');
+  if(enraged){
+   assert.ok(next);
+   checkTide(restored,next,.25);
+  }else{
+   assert.equal(next,undefined);
+   const boss=restored.activeBoss();
+   restored.time=boss.krakenClock.water;restored.updateKraken(boss,.05,restored.stats(boss));
+   plan.hazards=[];
+   restored.time=boss.krakenClock.water;restored.updateKraken(boss,.05,restored.stats(boss));
+   checkTide(restored,plan.hazards.find(h=>h.kind==='tide'),base);
+  }
+ }
 });
 
 test('preview, early and co-op encounters and stacked commanders retain previous pattern damage',()=>{
