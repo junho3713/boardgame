@@ -58,9 +58,9 @@ test('owner-local artillery scales mortar and all three radio explosions once, i
  g.time=fireShell.landAt;g.updateEvolutionCombat();
  near(g.radioFireZones[0].radius,80*1.15);near(g.radioFireZones[0].damage,115*.32);
  victim.hp=victim.maxHp=1e5;
- const missile=fire(5);near(missile.radius,88*1.15);near(missile.damage,115);
+ const missile=fire(5);near(missile.radius,79.2*1.15);near(missile.damage,115*.75);
  g.evolved.guntruck=true;const nuke=fire(6);near(nuke.radius,225*1.15);near(nuke.damage,115);
- fire(1);near(g.radioTurrets.at(-1).damage,100*.22);near(g.radioTurrets.at(-1).splash,18*1.15);
+ fire(1);near(g.radioTurrets.at(-1).damage,100*.22*.7);near(g.radioTurrets.at(-1).splash,18*1.15);
 });
 test('sniper guarantees each actually illuminated hit, including an evolved follow-through through a dark target',()=>{
  const g=game();unlock(g,'sniper');unlock(g,'drone');unlock(g,'combatDrone');

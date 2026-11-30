@@ -912,7 +912,7 @@ class FrontGame{
  enemyAimCandidates(u,others){return this.enemyAimsAtCaptain(u)?this.stackCaptains():others;}
  canTarget(attacker,target){
   if(target.assassinHiddenUntil>this.time)return false;
-  if(this.captainStackHpMode&&attacker.team!==0&&target.team===0&&target.type!=='leader')return false;
+  if(this.captainStackHpMode&&attacker.team!==0&&target.team===0&&target.type!=='leader'&&!target.radioTurret)return false;
   if(target===this.bases[0]&&this.hasInvulnerableHQ())return false;
   if(this.isDroneStealthed?.(target))return false;
   if(target.radioTurret&&(this.time<target.landAt||this.time>=target.until))return false;
@@ -923,6 +923,9 @@ class FrontGame{
   return true;
  }
  radioTurretTargets(){return (this.radioTurrets||[]).filter(t=>t.hp>0&&this.time>=t.landAt&&this.time<t.until);}
+ nearbyRadioTurrets(attacker,turrets=this.radioTurretTargets()){
+  return turrets.filter(t=>dist(attacker,t)<=160);
+ }
  combatCandidates(){return [...this.units,...this.radioTurretTargets(),...(this.mode==='pve'&&this.mission.stage>=2?[...this.activeDefenses(),...this.structures.filter(p=>p.hp>0)]:[]),...(this.mode!=='crisis'&&(this.mode!=='pve'||this.mission.stage>=3)?[this.bases[1]]:[])];}
  attackingEnemies(){
   const threats=new Set(),allies=[...this.alive(0),...this.radioTurretTargets(),...this.buildings.filter(b=>b.hp>0),this.bases[0]].filter(u=>u.hp>0);
@@ -942,7 +945,7 @@ class FrontGame{
   return [tier,tier===0?Number(!ranged):0,tier===0?Number(!low):0,tier<2?target.hp:0,-affinity,tier===3?target.hp:0,this.targetDistance(u,target),target.id||0];
  }
  selectEnemyMortarTarget(u,s=this.stats(u)){
-  if(this.enemyAimsAtCaptain(u))return this.stackCaptains().filter(t=>this.canTarget(u,t)&&this.targetDistance(u,t)>=(s.minRange||0)&&this.targetDistance(u,t)<s.range&&this.lineClear(u,t,0,{fireTeam:u.team})).sort((a,b)=>dist(u,a)-dist(u,b))[0]||null;
+  if(this.enemyAimsAtCaptain(u))return [...this.stackCaptains(),...this.nearbyRadioTurrets(u)].filter(t=>this.canTarget(u,t)&&this.targetDistance(u,t)>=(s.minRange||0)&&this.targetDistance(u,t)<s.range&&this.lineClear(u,t,0,{fireTeam:u.team})).sort((a,b)=>dist(u,a)-dist(u,b))[0]||null;
   const infantry=new Set(['rifle','machinegun','sniper','rocket','mortar','medic']),targets=this.units.filter(t=>this.canTarget(u,t)&&t.team===0&&infantry.has(t.type)&&this.targetDistance(u,t)>=(s.minRange||0)&&this.targetDistance(u,t)<s.range);
   const density=t=>targets.reduce((n,a)=>n+(dist(a,t)<=(s.splash||70)?1:0),0);
   return targets.sort((a,b)=>density(b)-density(a)||Number(b.type==='medic')-Number(a.type==='medic')||this.targetDistance(u,a)-this.targetDistance(u,b))[0]||null;
@@ -1332,7 +1335,7 @@ class FrontGame{
  }
  damage(target,amount,source,attackKind){
   if(source?.assassinClone||target.assassinHiddenUntil>this.time)return;
-  if(!this.captainStackHpMode||target.team!==0){
+  if(!this.captainStackHpMode||target.team!==0||target.radioTurret){
    if(this.usesBasicCombatRules()&&target.team===0&&(source?.team===1||source?.team===2)){
     if(this.commanderHitProtected(target))return;
     amount*=this.basicTroopDamageScale(target,attackKind??this.enemyAttackKind(source));
@@ -1555,7 +1558,7 @@ class FrontGame{
   const roomGuard=this.isRoomCampaign()&&u.roomGarrison,hqDefense=roomGuard&&u.guardianId?.startsWith('room-garrison-final-')&&this.time<(this.roomHQAlarm?.until||0);
   const radius=roomGuard?ROOM_CAMPAIGN.config.fortifications.engage:u.assault?650:265,protect=u.team!==0?this.buildings.filter(b=>b.hp>0&&this.targetDistance(u,b)<radius):[];
   const troops=hqDefense?this.alive(0).filter(a=>dist(a,this.bases[1])<1250):u.assault?this.alive(0):this.units.filter(a=>dist(u,a)<radius);
-  const nearbyTurrets=u.team===0?[]:this.radioTurretTargets().filter(t=>dist(u,t)<=160);
+  const nearbyTurrets=u.team===0?[]:this.nearbyRadioTurrets(u);
   const candidates=[...troops,...protect,...nearbyTurrets,...((TYPES[u.type]?.stab||this.isDesktopDefense())&&u.team!==0&&dist(u,this.bases[0])<radius?[this.bases[0]]:[])].filter(a=>this.canTarget(u,a));
   const target=this.supportDecoyTarget?.(u)||candidates.sort((a,b)=>this.targetDistance(u,a)-this.targetDistance(u,b))[0];
   return target?(this.screeningUnit(u,target)||target):this.isDesktopDefense()&&u.team!==0?this.bases[0]:{x:u.homeX,y:u.homeY};
@@ -2522,8 +2525,8 @@ class FrontGame{
   this.effects.push({kind:'tracer',x:source.x,y:source.y,tx:mark.x,ty:mark.y,
    angle:aim.angle,lockedMark:true,t:.12,max:.12,team:source.team});
   let target=null,nearest=Infinity;
-  for(const u of this.units){
-   if(u.team!==0||u.hidden||(u.type!=='leader'&&!this.isSquadTroop(u))||!this.canTarget(source,u))continue;
+  for(const u of [...this.units,...this.radioTurretTargets()]){
+   if(u.team!==0||u.hidden||(u.type!=='leader'&&!u.radioTurret&&!this.isSquadTroop(u))||!this.canTarget(source,u))continue;
    const distance=dist(u,mark);
    if(distance>this.collisionRadius(u)-5||!this.lineClear(source,u,0,{fireTeam:source.team}))continue;
    if(u===aim.target){target=u;break;}
@@ -2562,7 +2565,7 @@ class FrontGame{
  }
  updateBattleUnits(dt,enemy){
   const combatThreats=this.attackingEnemies(),combatCandidates=this.combatCandidates(),commandPoints=new Map();
-  const hostileTargets=[...this.units,...this.radioTurretTargets(),...this.buildings.filter(b=>b.hp>0)];
+  const turrets=this.radioTurretTargets(),hostileTargets=[...this.units,...turrets,...this.buildings.filter(b=>b.hp>0)];
   const basic=this.usesBasicCombatRules(),captains=basic?this.stackCaptains():null;
   for(const u of this.units){
    this.coopSelectOwner?.(u.team===0?u.coopOwner:0);
@@ -2602,7 +2605,8 @@ class FrontGame{
    const channeling=u===player&&this.ultimateStatus().active;if(this.isSwordCommander(u))this.updateSwordAttack(u);
    const hasTurret=u.type==='tank'||u.type==='crimsonAce'||u.type==='guntruck'&&u.team!==0;
    const trackingTank=u.team!==0&&(u.type==='tank'||basic&&u.type==='crimsonAce'&&!u.boss);
-   const captainAim=basic&&!!this.enemyAttackKind(u),attackTargets=captainAim?captains:hostileTargets;
+   const attackKind=basic?this.enemyAttackKind(u):null,captainAim=!!attackKind;
+   const attackTargets=captainAim?(attackKind==='projectile'&&turrets.length?[...captains,...this.nearbyRadioTurrets(u,turrets)]:captains):hostileTargets;
    if(!hasTurret&&!channeling)u.aimFace=null;
    let target=null,nearest=Infinity,tankLocked=false;
    if(u.type==='medic'){

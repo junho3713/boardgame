@@ -107,7 +107,7 @@ test('an unevolved signalman can use the hotline missile rolls without its openi
  a.equal(g.radioStrikes.length,0);
  g.fireUnitProjectiles(radio,target,{damage:40});
  a.equal(g.radioStrikes.length,6);
- a.ok(g.radioStrikes.every(s=>s.strike==='missile'));
+ a.ok(g.radioStrikes.every(s=>s.strike==='missile'&&s.damage===40&&s.radius===88));
 });
 test('precision coordinates prioritize a marked boss over manual aim and boost every marked enemy caught in the blast',()=>{
  const g=scene(),radio=actor(g,'guntruck'),sniper=actor(g,'sniper'),target=enemy(g),other=enemy(g,'ant',1230);

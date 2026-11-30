@@ -318,7 +318,7 @@ function fireZone(c, zone, view) {
 }
 
 // Match the projection and muzzle anchors in tools/build-signal-turret.py.
-const turretModelScale=1.18,turretCell=144,turretViews=24,turretColumns=8;
+const turretModelScale=.65,turretCell=144,turretViews=24,turretColumns=8;
 const turretMuzzles=[null,[[38,0,25]],[[40,-6.1,25],[40,6.1,25]],
  [[42,-5.9,22.1],[42,5.9,22.1],[42,0,31.6]]];
 const turretSheets=new Map();
@@ -367,7 +367,7 @@ function turretModel(c,t,view){
 function turretBody(c,t,view){
  const descent=clamp((view.time-t.startedAt)/(t.landAt-t.startedAt));
  const height=158*(1-descent**2.4);
- const scale=t.scale*turretModelScale;
+ const scale=(t.modelScale??t.scale)*turretModelScale;
  c.save();
  c.translate(t.x,t.y);
  c.scale(scale,scale);
@@ -385,16 +385,16 @@ function turretBody(c,t,view){
   c.restore();
  }
  turretModel(c,t,view);
- if(descent===1&&t.maxHp>0){
+ if(descent===1&&t.hp<t.maxHp){
   const health=clamp(t.hp/t.maxHp);
-  c.fillStyle='#203029';c.fillRect(-15,-43,30,5);
-  c.fillStyle=t.owner===1?'#9edaf4':'#d3eba0';c.fillRect(-14,-42,28*health,3);
+  c.fillStyle='#203029';c.fillRect(-18,-54,36,4);
+  c.fillStyle=t.owner===1?'#9edaf4':'#d3eba0';c.fillRect(-17,-53,34*health,2);
  }
  c.restore();
 }
 
 function turretEvent(c,e,p,view){
- const scale=e.scale*turretModelScale;
+ const scale=(e.modelScale??e.scale)*turretModelScale;
  c.save();
  c.translate(e.x,e.y);
  c.globalAlpha*=1-p;
@@ -404,7 +404,7 @@ function turretEvent(c,e,p,view){
   const x=(pose.co*(reach-pose.recoil)-pose.si*side)*scale;
   const y=((pose.si*(reach-pose.recoil)+pose.co*side)*.8-height*.6)*scale;
   const tx=e.tx-e.x,ty=e.ty-e.y-11;
-  const speed=e.pierced?'#ffb96c':'#ffe174';
+  const speed=e.boosted?'#ff9364':e.pierced?'#ffb96c':'#ffe174';
   stroke(c,3*scale,speed,()=>{c.moveTo(x,y);c.lineTo(tx,ty);});
   stroke(c,1*scale,'#fff4b3',()=>{c.moveTo(x,y);c.lineTo(tx,ty);});
   glow(c,x,y,13*scale,7*scale,'#fff5be',e.pierced?'#ff74399a':'#ffaa429a');
@@ -431,6 +431,11 @@ function turretEvent(c,e,p,view){
     landed?'#d8c2a488':'#8d7b6488',landed?'#b49a7850':'#574c4235');
   }
   if(!landed&&p<.32)glow(c,0,-6*scale,16*scale,8*scale,'#ffe3a8','#e97635a0');
+  if(e.destroyed){
+   for(const [x,y,s] of [[-8,-5,10],[6,-4,13],[0,-12,9]])
+    glow(c,x*scale,(y-22*p)*scale,(s+7*p)*scale,(s+4*p)*scale,'#574d4299','#574d4200');
+   if(p<.25)glow(c,0,-10*scale,23*scale,15*scale,'#fff4c4','#f48a4790');
+  }
  }
  c.restore();
 }

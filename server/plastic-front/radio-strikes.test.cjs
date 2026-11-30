@@ -6,8 +6,8 @@ const {CoopGame}=require('./public/coop-engine.js');
 require('./public/two-star.js');
 const {pack,unpack}=require('./public/autoplay.js');
 
-function field(coop=false){
- const g=coop?new CoopGame():new FrontGame({},undefined,{map:'livingroom-star'});
+function field(coop=false,captainStackHpMode=false){
+ const g=coop?new CoopGame({}, {captainStackHpMode}):new FrontGame({},undefined,{map:'livingroom-star',captainStackHpMode});
  g.start();g.mission.stage=3;
  g.units=g.units.filter(u=>u.team===0&&u.type==='leader');
  g.obstacles=[];g.structures=[];g.defenses=[];g.buildings=[];g.effects=[];
@@ -48,6 +48,24 @@ test('normal and evolved one-star signals preserve their six separate outcomes',
     close(g.radioFireZones[0].until-g.time,evolved?7:5);
    }
   }
+ }
+});
+
+test('regular signal missiles reduce impact damage and hit radius together while their art matches the hit area',()=>{
+ for(const [evolved,face] of [[false,5],[false,6],[true,5]]){
+  const {g,radio,enemy}=field();
+  g.evolved.guntruck=evolved;
+  fire(g,radio,enemy,[face,face]);
+  const [shell]=g.radioStrikes,marker=g.effects.find(e=>e.kind==='radioIncoming');
+  close(shell.radius,79.2);
+  close(marker.radius,shell.radius);
+  const edge=g.addUnit(2,'ant',enemy.x+84,enemy.y);
+  edge.x=enemy.x+84+Math.max(0,g.collisionRadius(edge)-5);edge.y=enemy.y;
+  const edgeHp=edge.hp;
+  g.time=shell.landAt;g.updateEvolutionCombat();
+  close(enemy.maxHp-enemy.hp,100*.75*1.7*g.defenseFactor(enemy,radio));
+  assert.equal(edge.hp,edgeHp);
+  close(g.effects.findLast(e=>e.kind==='radioImpact').radius,shell.radius);
  }
 });
 
@@ -114,9 +132,9 @@ test('real fusion and the Destiny Star scale damage once and scale every blast r
   close(stats.rate,base.rate/radiusScale);
   const turretRoll=fire(g,radio,enemy,[1,1],stats.damage),turret=g.radioTurrets.at(-1);
   assert.equal(turretRoll.strike,'turret');assert.equal(turret.rank,rank);
-  close(turret.damage,base.damage*damageScale*.22);
+  close(turret.damage,base.damage*damageScale*.22*.7);
   close(turret.range,285*radiusScale);close(turret.splash,18*radiusScale);close(turret.scale,radiusScale);
-  for(const [face,strike,count,radius,delay] of [[3,'incendiary',1,96,.65],[5,'missile',4,88,1.16],[6,'nuke',1,225,2.4]]){
+  for(const [face,strike,count,radius,delay] of [[3,'incendiary',1,96,.65],[5,'missile',4,79.2,1.16],[6,'nuke',1,225,2.4]]){
    g.radioStrikes=[];
    g.radioNextNukeAt=0;
    const roll=fire(g,radio,enemy,[face,face],stats.damage);
@@ -125,7 +143,7 @@ test('real fusion and the Destiny Star scale damage once and scale every blast r
    assert.equal(g.radioStrikes.length,count);
    close(g.radioStrikes[0].landAt-g.time,delay);
    for(const shell of g.radioStrikes){
-    close(shell.damage,base.damage*damageScale);
+    close(shell.damage,base.damage*damageScale*(strike==='missile'?.75:1));
     close(shell.radius,radius*radiusScale);
    }
    if(strike==='missile'){
@@ -143,80 +161,126 @@ test('real fusion and the Destiny Star scale damage once and scale every blast r
  assert.equal(saved.radioStrikes[0].source,saved.units.find(u=>u.id===radio.id));
 });
 
-test('airdrop guns are independent of units, fire at 6.5 rounds per second and expire 6.5 seconds after landing',()=>{
+test('airdrop guns are independent of troops and obstacles, fire at 6.5 rounds per second and expire after five seconds',()=>{
  const {g,radio,enemy}=field();
  const units=[...g.units],solids=g.solidObstacles();
  fire(g,radio,enemy,[2,2]);
  const [turret]=g.radioTurrets;
  assert.deepEqual(g.units,units);assert.deepEqual(g.solidObstacles(),solids);
- assert.equal(turret.hp,180);
+ assert.equal(turret.hp,75);
  assert.equal(turret.mountRank,1);
- close(turret.until-turret.landAt,6.5);
+ close(turret.until-turret.landAt,5);
  g.time=turret.landAt-.01;g.updateEvolutionCombat();assert.equal(enemy.hp,enemy.maxHp);
- for(let i=0;i<650;i++){g.time=turret.landAt+i/100;g.updateEvolutionCombat();}
+ for(let i=0;i<500;i++){g.time=turret.landAt+i/100;g.updateEvolutionCombat();}
  const shots=g.effects.filter(e=>e.kind==='radioTurretShot');
- assert.equal(shots.length,43);
+ assert.equal(shots.length,33);
  assert.ok(shots.every(s=>s.tx===enemy.x&&s.ty===enemy.y&&!s.pierced));
- close(enemy.maxHp-enemy.hp,43*18*g.defenseFactor(enemy,radio));
+ close(enemy.maxHp-enemy.hp,33*18*.7*g.defenseFactor(enemy,radio));
  g.time=turret.until;g.updateEvolutionCombat();assert.deepEqual(g.radioTurrets,[]);
  assert.equal(g.effects.filter(e=>e.kind==='radioTurretEnd').length,1);
 });
 
-test('the fifth cooperative drop replaces and detonates the oldest gun at the global four-gun limit',()=>{
+test('a cooperative drop at the three-gun limit overclocks the earliest expiring owned gun',()=>{
  const {g,radio,enemy}=field(true);
- const partner=g.withOwner(1,()=>g.addUnit(0,'guntruck',1000,5900));
- g.evolved.guntruck=true;
- for(let i=0;i<4;i++){
+ const blue=()=>g.withOwner(1,()=>g.addUnit(0,'guntruck',1000,5900));
+ const sources=[radio,blue(),blue()];
+ for(let i=0;i<sources.length;i++){
   g.time=i*.25;
-  g.withOwner(i%2,()=>fire(g,i%2?partner:radio,enemy,[1,1]));
+  g.withOwner(sources[i].coopOwner,()=>fire(g,sources[i],enemy,[1,1]));
  }
- const [first,second]=g.radioTurrets,oldSecond=second.until;
+ const [first,second,third]=g.radioTurrets,oldFirst=first.until,oldThird=third.until;
  g.time=2;g.updateEvolutionCombat();
- const hp=enemy.hp;
- g.withOwner(1,()=>fire(g,partner,enemy,[2,2]));
- assert.equal(g.radioTurrets.length,4);assert.equal(first.hp,0);assert.ok(!g.radioTurrets.includes(first));
- assert.ok(enemy.hp<hp);assert.equal(g.effects.filter(e=>e.kind==='radioTurretEnd'&&e.radius>0).length,1);
- assert.equal(g.radioTurrets[0],second);close(second.until,oldSecond);
- assert.equal(g.radioTurrets.at(-1).source,partner);
+ g.withOwner(1,()=>fire(g,blue(),enemy,[2,2]));
+ assert.deepEqual(g.radioTurrets,[first,second,third]);
+ assert.equal(g.effects.filter(e=>e.kind==='radioTurretEnd').length,0);
+ close(first.until,oldFirst);close(third.until,oldThird);
+ close(second.until,g.time+5);close(second.overclockUntil,g.time+3);
+ assert.equal(second.source,sources[1]);assert.equal(second.owner,1);
+});
+
+test('every radio has one wounded turret, with rank health and at most a ten-percent synced size bonus',()=>{
+ for(const [rank,hp] of [[1,75],[2,135],[3,260]]){
+  const {g,radio,enemy}=field();
+  radio.star=rank;
+  const unsynced=rank===1?[1,1]:[1,1,2,3,4,5];
+  fire(g,radio,enemy,unsynced);
+  const [t]=g.radioTurrets;
+  assert.equal(t.maxHp,hp);close(t.modelScale,1.1**(rank-1));
+  g.time=t.landAt;
+  g.damage(t,15,enemy);
+  fire(g,radio,enemy,rank===1?[1,1]:[1,1,2,2,4,5]);
+  assert.deepEqual(g.radioTurrets,[t]);
+  assert.equal(t.hp,hp-15);
+  close(t.modelScale,1.1**(rank-1)*(rank>=2?1.1:1));
+  close(t.until,g.time+5);
+  close(t.overclockUntil,g.time+3);
+  g.updateEvolutionCombat();
+  assert.ok(g.effects.findLast(e=>e.kind==='radioTurretShot').boosted);
+  close(t.nextShot-g.time,1/(6.5*1.3));
+ }
 });
 
 test('a drop reuses a same-tick destroyed or overdue slot without removing a live gun',()=>{
  for(const end of ['damage','expiry']){
   const {g,radio,enemy}=field();
-  for(let i=0;i<4;i++){
-   g.time=i*.25;fire(g,radio,enemy,[1,1]);
+  const sources=[radio,...Array.from({length:3},(_,i)=>g.addUnit(0,'guntruck',920+i*20,5900))];
+  for(let i=0;i<3;i++){
+   g.time=i*.25;fire(g,sources[i],enemy,[1,1]);
   }
   const prior=[...g.radioTurrets];
   const stale=end==='damage'?prior.at(-1):prior[0];
   if(end==='damage'){
    g.time=stale.landAt;g.damage(stale,1000,enemy);
   }else g.time=stale.until;
-  assert.equal(g.radioTurrets.length,4);
-  fire(g,radio,enemy,[2,2]);
-  assert.equal(g.radioTurrets.length,4);
-  assert.deepEqual(g.radioTurrets.slice(0,3),prior.filter(t=>t!==stale));
+  assert.equal(g.radioTurrets.length,3);
+  fire(g,sources[3],enemy,[2,2]);
+  assert.equal(g.radioTurrets.length,3);
+  assert.deepEqual(g.radioTurrets.slice(0,2),prior.filter(t=>t!==stale));
   assert.equal(g.effects.filter(e=>e.kind==='radioTurretEnd').length,1);
   assert.ok(g.radioTurrets.every(t=>t.hp>0&&t.until>g.time));
  }
 });
 
-test('enemy AI attacks a landed gun and gun destruction never counts as a troop loss',()=>{
- const {g,radio,enemy}=field();
+test('nearby enemy AI attacks landed guns in both health modes without counting a troop loss',()=>{
+ for(const stack of [false,true]){
+  const {g,radio,enemy}=field(false,stack);
+  fire(g,radio,enemy,[1,1]);
+  const [turret]=g.radioTurrets;
+  assert.equal(g.canTarget(enemy,turret),false);
+  assert.ok(!g.combatCandidates().includes(turret));
+  g.time=turret.landAt;
+  Object.assign(enemy,{x:turret.x+12,y:turret.y,cooldown:0});
+  assert.ok(g.combatCandidates().includes(turret));
+  const loss=g.losses[0],captainHp=g.commander(0).hp;
+  g.updateBattleUnits(.05,g.commander(1));
+  assert.ok(turret.hp<75);
+  const shooter=g.addUnit(1,'rocket',turret.x+30,turret.y);
+  shooter.cooldown=0;
+  g.updateBattleUnits(.05,g.commander(1));
+  const shot=g.shots.find(s=>s.source===shooter&&s.target===turret);
+  assert.ok(shot);
+  const before=turret.hp;
+  g.impact(shot);
+  assert.ok(turret.hp<before);
+  assert.equal(g.commander(0).hp,captainHp);
+  g.damage(turret,1000,enemy);
+  g.updateEvolutionCombat();
+  assert.deepEqual(g.radioTurrets,[]);
+  assert.equal(g.losses[0],loss);
+  assert.equal(g.effects.filter(e=>e.kind==='radioTurretEnd'&&e.destroyed&&!e.radius).length,1);
+ }
+});
+
+test('co-op squad protection does not make its landed radio turret invulnerable',()=>{
+ const {g,radio,enemy}=field(true,true);
  fire(g,radio,enemy,[1,1]);
- const [turret]=g.radioTurrets;
- assert.equal(g.canTarget(enemy,turret),false);
- assert.ok(!g.combatCandidates().includes(turret));
+ const [turret]=g.radioTurrets,captain=g.commander(0);
  g.time=turret.landAt;
- Object.assign(enemy,{x:turret.x+12,y:turret.y,cooldown:0});
- assert.ok(g.combatCandidates().includes(turret));
- const loss=g.losses[0];
- g.updateBattleUnits(.05,g.commander(1));
- assert.ok(turret.hp<180);
- g.damage(turret,1000,enemy);
- g.updateEvolutionCombat();
- assert.deepEqual(g.radioTurrets,[]);
- assert.equal(g.losses[0],loss);
- assert.equal(g.effects.filter(e=>e.kind==='radioTurretEnd'&&!e.radius).length,1);
+ const hp=captain.hp;
+ g.coopInvulnerable[0]=g.time+5;
+ g.damage(captain,30,enemy);
+ g.damage(turret,30,enemy);
+ assert.equal(captain.hp,hp);assert.equal(turret.hp,45);
 });
 
 test('the evolved twin gun pierces along one line, persists HP and allied projectile identity, then blasts on death or expiry',()=>{
@@ -225,13 +289,13 @@ test('the evolved twin gun pierces along one line, persists HP and allied projec
   g.evolved.guntruck=true;
   fire(g,radio,enemy,[2,2]);
   const [turret]=g.radioTurrets;
-  assert.equal(turret.hp,320);assert.equal(turret.mountRank,2);
+  assert.equal(turret.hp,75);assert.equal(turret.mountRank,2);
   const far=g.addUnit(2,'ant',turret.x+120,turret.y);
   const side=g.addUnit(2,'ant',turret.x+125,turret.y+35);
   Object.assign(enemy,{x:turret.x+57,y:turret.y});
   g.time=turret.landAt;g.updateEvolutionCombat();
-  close(enemy.maxHp-enemy.hp,22*g.defenseFactor(enemy,radio));
-  close(far.maxHp-far.hp,22*.55*g.defenseFactor(far,radio));
+  close(enemy.maxHp-enemy.hp,22*.7*g.defenseFactor(enemy,radio));
+  close(far.maxHp-far.hp,22*.7*.55*g.defenseFactor(far,radio));
   assert.equal(side.hp,side.maxHp);
   g.damage(turret,40,enemy);
   g.shots.push({target:turret,source:enemy,team:2});
@@ -240,7 +304,7 @@ test('the evolved twin gun pierces along one line, persists HP and allied projec
   const restored=copy.radioTurrets[0],restoredEnemy=copy.units.find(u=>u.id===enemy.id);
   assert.equal(copy.shots[0].target,restored);
   assert.equal(restored.source,copy.units.find(u=>u.id===radio.id));
-  assert.equal(restored.hp,280);
+  assert.equal(restored.hp,35);
   const hp=restoredEnemy.hp;
   if(end==='damage')copy.damage(restored,1000,restoredEnemy);
   else copy.time=restored.until;
@@ -263,6 +327,7 @@ test('evolved sixes share the twelve-second launch cooldown and the fallback sha
  assert.equal(g.radioNextNukeAt,11);
  const missiles=g.radioStrikes.filter(s=>s.strike==='missile');
  assert.equal(missiles.length,6);assert.ok(missiles.every(s=>s.source===partner&&!s.guidance&&s.damage===100));
+ for(const shell of missiles)close(shell.radius,88);
  assert.equal(fallback.tx,aim.x);
 
  const state=pack(g),saved=unpack(new FrontGame(),state);
@@ -307,7 +372,7 @@ test('pity, evolution correction, the hotline and a non-double auxiliary pair ca
  assert.deepEqual(hotline.rolls.map(pair=>pair.dice),[[6,6],[3,4],[5,6]]);
 });
 
-test('two auxiliary doubles can both launch even when the primary misses, with a 30 percent bonus',()=>{
+test('two auxiliary doubles can both launch even when the primary misses, with 30 percent more damage and 10 percent more size',()=>{
  const {g,radio,enemy}=field();
  radio.star=2;radio.radioMisses=2;
  const roll=fire(g,radio,enemy,[1,2,5,5,6,6]);
@@ -316,8 +381,8 @@ test('two auxiliary doubles can both launch even when the primary misses, with a
  assert.equal(roll.sync,true);assert.equal(roll.jackpot,false);
  assert.equal(g.radioStrikes.length,7);
  for(const shell of g.radioStrikes){
-  close(shell.damage,130);
-  close(shell.radius,88*1.15*1.3);
+  close(shell.damage,130*.75);
+  close(shell.radius,79.2*1.15*1.1);
  }
  const firstOfEach=g.radioStrikes.filter(shell=>shell.seq===0);
  assert.equal(new Set(firstOfEach.map(shell=>shell.salvoId)).size,2);

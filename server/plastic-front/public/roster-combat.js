@@ -109,12 +109,14 @@ function install({FrontGame,TYPES,multiplier}){
   missile: {radius:88, multiplier:1.7, delay:1.16, knockback:44},
   nuke: {radius:225, multiplier:7, delay:2.4, knockback:0}
  };
+ const ordinaryMissile={damage:.75,radius:.90};
  const radioRank=(g,u)=>g.starExperiment||u.summonedTwoStar?(u.star||1):1;
  const missileSpread=[0,-21,21,0,-38,38];
  const missileGuidance={lockBeforeImpact:.20,maxTravel:220,retargetRange:145};
  const nukeCooldown=12;
- const turretRules={flight:.48,lifetime:6.5,range:285,splash:18,interval:1/6.5,limit:4,
-  hp:180,damage:.18,evolvedHp:320,evolvedDamage:.22,pierceDamage:.55,blastDamage:1.35,blastRadius:88};
+ const turretRules={flight:.48,lifetime:5,range:285,splash:18,interval:1/6.5,limit:3,
+  hp:[75,135,260],damage:.18,evolvedDamage:.22,shotScale:.7,overclock:1.3,overclockDuration:3,
+  pierceDamage:.55,blastDamage:1.35,blastRadius:88,version:2};
  function doubleStrike(face,golden){
   if(face<=2)return 'turret';
   if(face<=4)return 'incendiary';
@@ -205,29 +207,42 @@ function install({FrontGame,TYPES,multiplier}){
    if(strike==='nuke')g.notify('radioWarning',{team:0,id:u.id,x,y});
   }
  }
- function turretLoadout(golden,damage){
-  const hp=golden?turretRules.evolvedHp:turretRules.hp;
-  return {radioTurret:true,team:0,r:22,golden,mountRank:golden?2:1,hp,maxHp:hp,
-   damage:damage*(golden?turretRules.evolvedDamage:turretRules.damage),
+ function turretSize(rank,sizeBonus=1){return 1.1**(rank-1)*sizeBonus;}
+ function turretLoadout(golden,damage,rank,modelScale){
+  const hp=turretRules.hp[rank-1];
+  return {radioTurret:true,turretVersion:turretRules.version,team:0,r:12*modelScale,golden,mountRank:golden?2:1,hp,maxHp:hp,modelScale,
+   damage:damage*(golden?turretRules.evolvedDamage:turretRules.damage)*turretRules.shotScale,
    blastDamage:golden?damage*turretRules.blastDamage:0};
  }
  p.migrateRadioTurrets=function(){
-  this.radioTurrets=this.radioTurrets.filter(t=>t.source&&t.until>this.time&&(!t.radioTurret||t.hp>0));
-  for(const t of this.radioTurrets){
-   if(t.radioTurret)continue;
-   Object.assign(t,turretLoadout(this.evolutionEnabled(t.source),t.damage/.24),
-    {id:++this.serial,coopOwner:t.owner});
-   delete t.overclockUntil;
+  const active=[],sources=new Set();
+  for(const t of this.radioTurrets.slice().reverse()){
+   if(active.length>=turretRules.limit)break;
+   if(!t.source||t.until<=this.time||t.radioTurret&&t.hp<=0||sources.has(t.source))continue;
+   if(t.turretVersion!==turretRules.version){
+    const rank=t.rank??radioRank(this,t.source),modelScale=turretSize(rank);
+    if(t.radioTurret){
+     const hp=turretRules.hp[rank-1]*Math.max(0,Math.min(1,t.hp/t.maxHp));
+     Object.assign(t,{hp,maxHp:turretRules.hp[rank-1],damage:t.damage*turretRules.shotScale,
+      r:12*modelScale,modelScale,turretVersion:turretRules.version});
+    }else Object.assign(t,turretLoadout(this.evolutionEnabled(t.source),t.damage/.24,rank,modelScale),
+     {rank,id:++this.serial,coopOwner:t.owner});
+    t.until=Math.min(t.until,t.landAt+turretRules.lifetime);
+    delete t.overclockUntil;
+   }
+   if(t.until<=this.time)continue;
+   sources.add(t.source);active.push(t);
   }
-  this.radioTurrets=this.radioTurrets.slice(-turretRules.limit);
+  this.radioTurrets=active.reverse();
  };
  p.retireRadioTurret=function(t){
   if(t.retired)return;
+  const destroyed=t.hp<=0;
   t.retired=true;t.hp=0;t.until=this.time;
   if(this.time<t.landAt)return;
   const radius=t.blastDamage>0?turretRules.blastRadius*t.scale:0;
   const time=radius>0?.64:.43;
-  effect(this,'radioTurretEnd',t,{scale:t.scale,radius,at:this.time,visualUntil:this.time+time},time);
+  effect(this,'radioTurretEnd',t,{scale:t.scale,modelScale:t.modelScale,radius,destroyed,at:this.time,visualUntil:this.time+time},time);
   if(!radius)return;
   for(const enemy of foes(this,t.source)){
    if(distance(t,enemy)>radius||!this.lineClear(t,enemy,0,{fireTeam:t.team}))continue;
@@ -235,11 +250,30 @@ function install({FrontGame,TYPES,multiplier}){
   }
   this.notify('explosion',{x:t.x,y:t.y,team:t.team,kind:'rocket'});
  };
- function deployRadioTurret(g,u,target,rank,damage,radiusScale,golden){
+ function deployRadioTurret(g,u,target,rank,damage,radiusScale,golden,sizeBonus){
   const owner=u.coopOwner||0;
   for(const t of g.radioTurrets)if(t.hp<=0||t.until<=g.time)g.retireRadioTurret(t);
   const turrets=g.radioTurrets=g.radioTurrets.filter(t=>!t.retired);
-  if(turrets.length>=turretRules.limit)g.retireRadioTurret(turrets.shift());
+  const modelScale=turretSize(rank,sizeBonus);
+  const existing=turrets.find(t=>t.source===u);
+  const available=turrets.some(t=>t.owner===owner)?turrets.filter(t=>t.owner===owner):turrets;
+  const refresh=existing??(turrets.length>=turretRules.limit?available.reduce((first,t)=>t.until<first.until?t:first):null);
+  if(refresh){
+   const starts=Math.max(g.time,refresh.landAt);
+   refresh.until=starts+turretRules.lifetime;
+   refresh.overclockUntil=starts+turretRules.overclockDuration;
+   if(existing){
+    if(existing.rank!==rank||existing.golden!==golden){
+     const health=existing.hp/existing.maxHp;
+     Object.assign(existing,turretLoadout(golden,damage,rank,modelScale),
+      {rank,scale:radiusScale,range:turretRules.range*g.rankCombat(u).range,splash:turretRules.splash*radiusScale});
+     existing.hp=existing.maxHp*health;
+    }
+    refresh.modelScale=Math.max(refresh.modelScale,modelScale);
+    refresh.r=12*refresh.modelScale;
+   }
+   return refresh;
+  }
   const angle=heading(u,target),obstacles=g.solidObstacles();
   let point;
   for(const offset of [0,.78,-.78,1.56,-1.56,Math.PI]){
@@ -249,14 +283,14 @@ function install({FrontGame,TYPES,multiplier}){
   }
   g.resolvePosition(point,26);
   const landAt=g.time+turretRules.flight;
-  const turret={...point,...turretLoadout(golden,damage),id:++g.serial,source:u,owner,coopOwner:u.coopOwner,rank,
+  const turret={...point,...turretLoadout(golden,damage,rank,modelScale),id:++g.serial,source:u,owner,coopOwner:u.coopOwner,rank,
    scale:radiusScale,range:turretRules.range*g.rankCombat(u).range,splash:turretRules.splash*radiusScale,
    angle:heading(point,target),startedAt:g.time,landAt,until:landAt+turretRules.lifetime,
    nextShot:landAt,landed:false,barrel:0};
   turrets.push(turret);
   return turret;
  }
- function launchRadio(g,u,aim,contacts,roll,damage,golden,rank,jackpot=false,bonus=1){
+ function launchRadio(g,u,aim,contacts,roll,damage,golden,rank,jackpot=false,damageBonus=1,sizeBonus=1){
   if(roll.strike==='nuke'){
    const readyAt=g.radioNextNukeAt??0;
    if(!jackpot&&g.time+1e-8<readyAt){
@@ -265,11 +299,13 @@ function install({FrontGame,TYPES,multiplier}){
    }else g.radioNextNukeAt=g.time+nukeCooldown;
   }
   const artillery=g.hasMiniSynergy('artillery',u.coopOwner)?1.15:1;
-  const radiusScale=g.rankCombat(u).range*bonus*artillery;
-  damage*=bonus;
+  // The cooldown fallback and hotline explicitly request a six-missile strike.
+  const balance=roll.strike==='missile'&&roll.missileCount===undefined?ordinaryMissile:null;
+  const radiusScale=g.rankCombat(u).range*sizeBonus*artillery*(balance?.radius??1);
+  damage*=damageBonus*(balance?.damage??1);
   if(roll.strike==='turret'){
    const target=contacts.reduce((nearest,t)=>distance(u,t)<distance(u,nearest)?t:nearest);
-   const turret=deployRadioTurret(g,u,target,rank,damage,radiusScale,golden);
+   const turret=deployRadioTurret(g,u,target,rank,damage,radiusScale,golden,sizeBonus);
    roll.tx=turret.x;roll.ty=turret.y;
    return;
   }
@@ -297,8 +333,9 @@ function install({FrontGame,TYPES,multiplier}){
   u.radioMisses=hits.length?0:(u.radioMisses||0)+1;
   g.notify('fire',u);
   const launches=jackpot?hits.slice(0,1):hits;
-  const bonus=jackpot&&golden?1.5:sync?1.3:1;
-  for(const roll of launches)launchRadio(g,u,aim,contacts,roll,attack.damage,golden,rank,jackpot,bonus);
+  const damageBonus=jackpot&&golden?1.5:sync?1.3:1;
+  const sizeBonus=sync?1.1:damageBonus;
+  for(const roll of launches)launchRadio(g,u,aim,contacts,roll,attack.damage,golden,rank,jackpot,damageBonus,sizeBonus);
   const [a,b]=rolls[0].dice;
   const lead=hits[0]??rolls[0];
   effect(g,'radioRoll',u,{source:u,a,b,golden,rank,rolls,sync,jackpot,strike:lead.strike,tx:lead.tx,ty:lead.ty},.85);
@@ -365,7 +402,7 @@ function install({FrontGame,TYPES,multiplier}){
   if(!g.radioTurrets?.length)return;
   const now=g.time;
   g.radioTurrets=g.radioTurrets.filter(turret=>{
-   const {source,scale}=turret;
+   const {source,scale,modelScale}=turret;
    if(turret.hp<=0||now>=turret.until){
     g.retireRadioTurret(turret);
     return false;
@@ -373,7 +410,7 @@ function install({FrontGame,TYPES,multiplier}){
    if(now<turret.landAt)return true;
    if(!turret.landed){
     turret.landed=true;
-    effect(g,'radioTurretLand',turret,{scale,at:now,visualUntil:now+.33},.33);
+    effect(g,'radioTurretLand',turret,{scale,modelScale,at:now,visualUntil:now+.33},.33);
    }
    if(now+1e-8<turret.nextShot)return true;
    const contacts=foes(g,source);
@@ -383,7 +420,7 @@ function install({FrontGame,TYPES,multiplier}){
     if(d<=nearest&&g.lineClear(turret,enemy,0,{fireTeam:0})){target=enemy;nearest=d;}
    }
    if(!target){turret.nextShot=now;return true;}
-   const step=turretRules.interval;
+   const boosted=now<(turret.overclockUntil??0),step=turretRules.interval/(boosted?turretRules.overclock:1);
    turret.nextShot+=step;
    if(turret.nextShot<=now)turret.nextShot=now+step;
    turret.prevAngle=turret.angle;
@@ -392,8 +429,8 @@ function install({FrontGame,TYPES,multiplier}){
    const barrel=turret.barrel++%turret.mountRank;
    const pierced=turret.golden?turretPierce(g,turret,target,contacts):null;
    const tip=pierced||target;
-   effect(g,'radioTurretShot',turret,{scale,rank:turret.mountRank,barrel,angle:turret.angle,tx:tip.x,ty:tip.y,
-    pierced:!!pierced,at:now,visualUntil:now+.14},.14);
+   effect(g,'radioTurretShot',turret,{scale,modelScale,rank:turret.mountRank,barrel,angle:turret.angle,tx:tip.x,ty:tip.y,
+    pierced:!!pierced,boosted,at:now,visualUntil:now+.14},.14);
    const hit=()=>{
     g.damage(target,turret.damage,source);
     if(pierced)g.damage(pierced,turret.damage*turretRules.pierceDamage,source);
