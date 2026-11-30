@@ -8,7 +8,7 @@ const bearing=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
 const WATER={period:310,wet:216,width:28,speed:850,warning:1.5,bombRadius:52,motion:tideMotion};
 const ATTACK_DAMAGE={
  standard:{windmill:.92,star:.64,dash:1.12,ambush:1.65,foam:.7,geyser:1.3,tide:1.5,tideFollowUp:1.5},
- soloCaptain:{windmill:1.65,star:1.05,dash:3,foam:.9,geyser:2.8}
+ soloCaptain:{windmill:2.2,star:1.05,dash:3,foam:.9,geyser:2.8}
 };
 // Integrating the speed between keys gives the position of the same crest
 // used by the renderer and the swept hit test. Impact is the fourth key.
