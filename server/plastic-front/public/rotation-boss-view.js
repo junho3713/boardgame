@@ -269,62 +269,87 @@ function tide(c,g,h,terrain){
 }
 const crimsonInk={edge:'#24141a',body:'#972039',red:'#e93832',light:'#ff9e72',glint:'#fff2d5',ring:'#c73837c4',wash:'#dc343015'};
 const cloneInk={edge:'#39303f',body:'#65566f',red:'#ad95b5',light:'#d8c3dd',glint:'#f0e2f2',ring:'#9d869f99',wash:'#8f759712'};
-let crossBrush;
-function inkCrossStroke(c,ink,angle,length,weight,progress){
- crossBrush??={
-  spine:new Path2D('M-52 7 Q-23 -5 -4 -2 T52 -12'),
-  ink:new Path2D('M-56 7 Q-45 4 -33 -2 L-47 1 Q-33 -6 -17 -8 L-29 -8 Q-12 -12 6 -8 C24 -6 40 -9 56 -15 Q41 -6 25 -3 L37 -5 Q19 3 6 5 L17 5 Q-4 11 -22 8 Q-37 6 -50 13 L-36 5 Z'),
-  channel:new Path2D('M-47 6 Q-30 -4 -9 -7 C9 -9 24 -3 48 -11 Q24 0 7 4 Q-8 8 -23 5 Q-31 4 -47 6Z'),
-  edge:new Path2D('M-48 6 C-22 -5 -20 -6 -3 -5 S23 -2 46 -10 C30 -2 13 3 -2 3 S-24 1 -48 6Z'),
-  light:new Path2D('M-40 4 Q-24 -3 -7 -3 C5 -3 15 0 29 -4 Q11 3 -4 1 Q-21 -1 -40 4Z'),
-  grain:new Path2D('M-51 0 Q-39 -6 -26 -7 M-38 12 Q-27 7 -17 9 M8 -10 Q22 -8 38 -11 M29 -1 L43 -6 M-49 -2 L-45 -4')
- };
- c.save();c.rotate(angle);c.scale(length,weight);
- if(progress<1){
-  // A hairline shows both diagonals even before the second cut starts.
-  c.save();c.globalAlpha*=.58*(1-smooth01((progress-.68)/.32));
-  c.lineCap='round';c.strokeStyle=ink.body;c.lineWidth=3.1;c.stroke(crossBrush.spine);c.restore();
-  if(progress<=0){c.restore();return;}
-  // Taper the moving brush tip. Reveal the ink, bristles and blade together.
-  const tip=-56+128*progress,tipY=7-19*progress-4*Math.sin(progress*Math.PI);
-  c.beginPath();c.moveTo(-60,-20);c.lineTo(tip-15,-20);
-  c.quadraticCurveTo(tip-6,tipY-3,tip,tipY);c.quadraticCurveTo(tip-7,tipY+2,tip-15,20);
-  c.lineTo(-60,20);c.closePath();c.clip();
+const swordTrail=new Image();swordTrail.decoding='async';
+swordTrail.src='assets/effects/ninja-sword-trail-v1.webp';
+const bladeBow=.43;
+let curvedTrail,cloneTrail;
+function bladeArt(clone){
+ if(!swordTrail.naturalWidth)return null;
+ if(!curvedTrail){
+  // Bend the painted trail along the sword arc once, retaining the artist's feathered alpha.
+  const w=swordTrail.naturalWidth,h=swordTrail.naturalHeight,bow=h*bladeBow;
+  curvedTrail=document.createElement('canvas');curvedTrail.width=w;curvedTrail.height=h+Math.ceil(bow);
+  const ctx=curvedTrail.getContext('2d');
+  for(let x=0;x<w;x+=2){
+   const slice=Math.min(2,w-x),u=(x+slice*.5)/w*2-1;
+   ctx.drawImage(swordTrail,x,0,slice,h,x,Math.round(bow*u*u),slice,h);
+  }
  }
- c.fillStyle=ink.edge;c.fill(crossBrush.ink);
- c.strokeStyle=ink.edge;c.lineWidth=1.05;c.stroke(crossBrush.grain);
- c.fillStyle=ink.body;c.fill(crossBrush.channel);
- c.fillStyle=ink.red;c.fill(crossBrush.edge);
- c.fillStyle=ink.light;c.fill(crossBrush.light);c.restore();
+ if(!clone)return curvedTrail;
+ if(!cloneTrail){
+  cloneTrail=document.createElement('canvas');cloneTrail.width=curvedTrail.width;cloneTrail.height=curvedTrail.height;
+  const ctx=cloneTrail.getContext('2d');
+  ctx.filter='grayscale(1)';ctx.drawImage(curvedTrail,0,0);ctx.filter='none';
+  ctx.globalCompositeOperation='source-atop';ctx.fillStyle='rgba(191,168,216,.52)';ctx.fillRect(0,0,cloneTrail.width,cloneTrail.height);
+ }
+ return cloneTrail;
 }
-function inkCross(c,ink,first,second){
- inkCrossStroke(c,ink,.65,.99,1,first);
- inkCrossStroke(c,ink,Math.PI-.64,.85,.81,second);
+function drawBladeTrail(c,art,ink,width,height){
+ if(art){c.drawImage(art,0,-height*.51,width,height*art.height/swordTrail.naturalHeight);return;}
+ // A fine, tapered cut also reads while the texture loads.
+ c.fillStyle=ink.red;c.beginPath();c.moveTo(0,height*.5);
+ c.quadraticCurveTo(width*.4,-height*.94,width,height*.55);
+ c.quadraticCurveTo(width*.46,-height*.38,0,height*.5);c.fill();
+ c.strokeStyle=ink.glint;c.lineWidth=1.2;c.beginPath();c.moveTo(width*.16,0);
+ c.quadraticCurveTo(width*.52,-height*.48,width*.94,height*.42);c.stroke();
+}
+function swordPass(c,art,ink,angle,reach,height,phase,hand){
+ if(phase<0)return;
+ const p=clamp(phase),sweep=1-(1-p)**2.4,swing=Math.sin(p*Math.PI);
+ const width=reach*(.06+.94*sweep),tail=-reach*.5;
+ const breadth=height*(.80+.20*swing),tipY=breadth*(bladeBow+.10);
+ c.save();c.rotate(angle);c.translate(tail,0);c.scale(1,hand);
+ c.globalAlpha*=1-.19*smooth01((phase-1)/2);
+ if(swing>.01){
+  // The cutting edge leads. Its fainter wake fans out from the same moving tip.
+  c.save();c.translate(width,tipY);c.rotate(-.14*swing);c.globalAlpha*=.37*swing;
+  c.translate(-width,-tipY);drawBladeTrail(c,art,ink,width,breadth);c.restore();
+ }
+ drawBladeTrail(c,art,ink,width,breadth);
+ if(swing>.01){
+  c.globalAlpha*=swing;c.fillStyle=ink.glint;c.beginPath();
+  c.moveTo(width+3,tipY+1);c.quadraticCurveTo(width-4,tipY-4,width-14,tipY-5);
+  c.quadraticCurveTo(width-4,tipY,width+3,tipY+1);c.fill();
+ }
+ c.restore();
+}
+function swordCross(c,ink,clone,age,still){
+ const art=bladeArt(clone),first=still?1:age/.16,second=still?1:(age-.17)/.15;
+ swordPass(c,art,ink,.69,117,29,first,1);
+ swordPass(c,art,ink,Math.PI-.80,106,25,second,-1);
+ if(still)return;
+ // A few departing steel sparks at contact, rather than a stationary star at the centre.
+ const spark=(age-.205)/.14;
+ if(spark<=0||spark>=1)return;
+ c.save();c.globalAlpha*=Math.sin(Math.PI*spark)*(1-spark);c.strokeStyle=ink.glint;c.lineWidth=1.2;
+ c.beginPath();
+ for(const angle of [-1.25,-.30,2.58]){
+  const r=3+18*spark,dx=Math.cos(angle),dy=Math.sin(angle);
+  c.moveTo(dx*r,dy*r);c.lineTo(dx*(r+5-3*spark),dy*(r+5-3*spark));
+ }
+ c.stroke();c.restore();
 }
 function assassinationMark(c,action,time,clone){
  const charge=clamp(1-(action.until-time)/.55),ink=clone?cloneInk:crimsonInk;
  c.save();c.translate(action.point.x,action.point.y);
- // The four outer arcs always trace the 58px hit radius.
+ // Keep the danger footprint visible from the first frame through both sword passes.
  c.strokeStyle=ink.ring;c.fillStyle=ink.wash;c.lineWidth=1.4;c.lineCap='round';
  c.beginPath();c.arc(0,0,58,0,TAU);c.fill();c.beginPath();
  for(let i=0;i<4;i++){
   const heading=i*TAU/4,span=.24+.30*charge;
   c.moveTo(58*Math.cos(heading-span),58*Math.sin(heading-span));c.arc(0,0,58,heading-span,heading+span);
  }
- c.stroke();
- const still=reduce?.matches;
- const first=still?1:smooth01(charge/.47),second=still?1:smooth01((charge-.29)/.54);
- c.globalAlpha*=still?1:1-.45*smooth01((charge-.84)/.16);
- inkCross(c,ink,first,second);
- // A single glint as the moving tip crosses the previous incision.
- const shine=still?0:Math.sin(Math.PI*clamp((second-.41)/.49));
- if(shine>.01){
-  c.globalAlpha*=shine;
-  c.fillStyle=ink.glint;c.beginPath();c.moveTo(-7*shine,4*shine);
-  c.quadraticCurveTo(-1,0,-6*shine,-4*shine);c.quadraticCurveTo(0,-1,8*shine,-5*shine);
-  c.quadraticCurveTo(1,0,5*shine,4*shine);c.quadraticCurveTo(0,1,-7*shine,4*shine);c.fill();
- }
- c.restore();
+ c.stroke();swordCross(c,ink,clone,.55*charge,reduce?.matches);c.restore();
 }
 function ground(c,g,terrain){
  for(const h of g.roomCampaign?.rotation?.hazards||[]){
@@ -472,9 +497,9 @@ function smokeBomb(c,e){
 function assassinationCut(c,e,q){
  const age=e.max-e.t,size=(e.mini?117:137)*figureScale,dx=Math.cos(e.angle),dy=Math.sin(e.angle);
  const ink=e.clone?cloneInk:crimsonInk;
- // The warning ring ends on impact. Let the ink dry away under the first blade frames.
+ // The warning ring ends on impact. Keep the two sword trails visible as the impact begins.
  if(age<.09&&!reduce?.matches){
-  c.save();c.globalAlpha*=.55*(1-clamp(age/.09));inkCross(c,ink,1,1);c.restore();
+  c.save();c.globalAlpha*=1-clamp(age/.09);swordCross(c,ink,e.clone,.55+age,false);c.restore();
  }
  if(ninjaSheet.naturalWidth&&!reduce?.matches&&q<.70){
   c.save();c.globalAlpha*=.24*(1-q/.70);
