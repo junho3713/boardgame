@@ -7,7 +7,7 @@ const {CoopGame} = require('./public/coop-engine.js');
 const {pack, unpack} = require('./public/autoplay.js');
 
 const pre = ['refreshTwoStarHealth', 'autoFuseUnits', 'updateSupplyStrikes', 'expireRareSupplies', 'updateRareSupplySecurity', 'captureBlockMineTargets'];
-const simulation = ['updateLuckyFlashes', 'updateMission', 'updateSwarm', 'updateBosses', 'updateEvolutionCombat', 'updateSupportToys', 'updateMedicHealing', 'collectFieldSupply', 'updateMortars', 'levelCheck'];
+const simulation = ['updateLuckyFlashes', 'updateMission', 'updateBosses', 'updateSwarm', 'updateEvolutionCombat', 'updateSupportToys', 'updateMedicHealing', 'collectFieldSupply', 'updateMortars', 'levelCheck'];
 const post = ['updateBlockMines', 'updateRareSupplies'];
 
 function field(game = new FrontGame({}, undefined, {map:'livingroom-star'})) {

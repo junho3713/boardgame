@@ -97,6 +97,8 @@ test('19-minute tanks gain the spawn damage multiplier and only boss rear shells
   for(let i=0;i<3;i++){g.time=warning.hitAt+i*.55;g.updateBossPattern(boss,.01);}const shells=g.mortarShells.filter(p=>p.source===boss);a.equal(shells.length,3);
   for(const [i,shell] of shells.entries()){near(shell.damage,priorDamage*1.35*.85);a.equal(shell.radius,100);near(shell.landAt-warning.hitAt-i*.55,.25);}
   const beforeBarrage=captain.hp;g.time=shells[0].landAt;g.updateMortars();near(beforeBarrage-captain.hp,priorDamage*1.35*.85*multiplier('tank','leader')*g.defenseFactor(captain,boss));
+  a.equal(g.spawnRoomEnemy('crimsonAce'),null);
+  for(const u of g.units.filter(u=>u.boss))u.hp=0;
   const regular=g.spawnRoomEnemy('crimsonAce',0,{x:1500,y:7000,entrySide:0});a.ok(regular&&!regular.boss&&regular.roomWave);
   // The existing late solo two-star wave reduction remains separate from the new boss reduction.
   near(g.stats(regular).damage,82*1.25*1.25*2.9*1.3*(coop?1:.85));

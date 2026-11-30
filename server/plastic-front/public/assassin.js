@@ -88,6 +88,7 @@ function install({FrontGame}){
  p.spawnAssassinGroup=function(){
   const state=this.roomCampaign;
   if(!this.isRoomCampaign()||!state||this.time<rules.from||this.time<(state.recoveryUntil||0)||this.time<(state.assassinRetryAt||0))return;
+  if(this.roomBossWaveCap()!==null)return;
   const gap=rules.interval*(this.roomPortalAlive()?1:rules.portalDelay);
   if(this.time+1e-8<(state.lastAssassinAt??-Infinity)+gap)return;
   const bodies=this.units.filter(u=>u.type==='assassin'&&!u.assassinClone&&u.hp>0);

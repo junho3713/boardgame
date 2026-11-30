@@ -64,7 +64,7 @@ test('test switch, relocatable slots, full rotation and saved draws',()=>{
 for(const stack of [false,true]){
  test('four previews, four formal slots, one star and one 12-minute finale, stack='+stack,()=>{
   const g=arena(stack),plan=g.roomCampaign.rotation,player=g.commander(0);
-  const slotHP=[4400,9360,18240,29760];
+  const slotHP=[4400,9360,18240,29760],hpScale=[1.2,1.2,1.3,1.3];
   const formalPower=stack?[48,64,80,100]:[48,64,160,190];
   const previewPower=stack?[48,64,80,100]:[48,64,80,190];
   for(const [i,slot] of config.rotation.slots.entries()){
@@ -72,14 +72,14 @@ for(const stack of [false,true]){
     g.time=slot.at-(mini?60:0);g.updateRoomMission(0);g.updateRoomBosses();
     const b=g.activeBoss();assert.equal(b.type,plan.order[i]);assert.equal(!!b.miniBoss,mini);
     const scale=mini?.3:1,trait=config.rotation.traits[b.type];
-    assert.equal(b.maxHp*(b.ninjaLives||1),Math.round(slotHP[i]*trait[0]*scale));
+    assert.equal(b.maxHp*(b.ninjaLives||1),Math.round(slotHP[i]*trait[0]*(mini?.3:hpScale[i])));
     assert.equal(g.stats(b).damage,(mini?previewPower:formalPower)[i]*trait[1]*scale);
     while(b.hp>0){g.damage(b,1e8,player);g.time+=.36;}
    }
   }
   assert.equal(g.pickups.filter(p=>p.destinyStar).length,1);
   g.time=719.99;g.updateRoomBosses();assert.equal(g.finalBattle.spawned,false);
-  g.time=720;g.updateRoomBosses();g.updateRoomBosses();assert.equal(g.trialBoss.maxHp,300000);
+  g.time=720;g.updateRoomBosses();g.updateRoomBosses();assert.equal(g.trialBoss.maxHp,375000);
   assert.equal(g.units.filter(u=>u.finalBoss).length,1);
   for(const blade of g.trialBoss.swords.blades)blade.mode='attack';
   g.damage(g.trialBoss,1e8,player);assert.equal(g.result,'win');
@@ -123,7 +123,7 @@ for(const stack of [false,true]){
 test('Kraken recovers one percent once per water cast that hits, including after restoring an active tide',()=>{
  for(const kind of ['tide','foam','geyser']){
   let g=arena(),b=spawn(g,'kraken');const c=g.commander(0),troop=g.addUnit(0,'tank',c.x,c.y);
-  assert.equal(b.maxHp,70224);
+  assert.equal(b.maxHp,91291);
   b.hp=b.maxHp*.5;const before=b.hp,heal=Math.round(b.maxHp*.01);
   const tide={kind,source:b,horizontal:true,direction:0,sign:1,length:3000,front:c.x-10,start:g.time,hit:[],offset:c.y-60};
   const point={kind,source:b,x:c.x,y:c.y,points:[{x:c.x,y:c.y},{x:c.x+2,y:c.y}],at:g.time};
@@ -139,14 +139,14 @@ test('Kraken recovers one percent once per water cast that hits, including after
   }
  }
 });
-test('new Kraken and ninja health is set once per slot, with thirty-percent previews and no refill on restore',()=>{
- for(const [type,health] of [['kraken',[70224,114576]],['ninjaAssassin',[25992,42408]]]){
+test('new Kraken and ninja health is set once per slot, with unchanged previews and no refill on restore',()=>{
+ for(const [type,health,previewHealth] of [['kraken',[91291,148949],[21067,34373]],['ninjaAssassin',[33790,55130],[7798,12722]]]){
   for(const [i,total] of health.entries())for(const preview of [false,true]){
    const g=arena();g.time=config.rotation.slots[i+2].at-(preview?60:0);
    g.spawnRoomAssaultBoss(type,null,i+2,preview);
    const boss=g.activeBoss(),lives=boss.ninjaLives||1;
    assert.equal(lives,type==='kraken'?1:4);
-   assert.equal(boss.maxHp*lives,Math.round(total*(preview?.3:1)));
+   assert.equal(boss.maxHp*lives,preview?previewHealth[i]:total);
    const oldTotal=config.rotation.slots[i+2].hp*(type==='kraken'?2.75:.95);
    boss.slotHp=boss.maxHp=Math.round(oldTotal*(preview?.3:1))/lives;boss.hp=boss.maxHp*.4;
    if(type==='ninjaAssassin')boss.ninjaLives=2;

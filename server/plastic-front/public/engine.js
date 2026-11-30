@@ -647,7 +647,7 @@ class FrontGame{
    const openingAssaultBoss=this.isRoomAssault()&&!u.miniBoss&&!u.roadCaptain&&
     ROOM_CAMPAIGN.config.assault.opening.some(boss=>boss.type===u.type);
    const openingBossScale=openingAssaultBoss?ROOM_CAMPAIGN.config.assault.openingBossHpScale:1;
-   return (rules.bossHpScale??1)*(rules.bossHpExtra?.[u.type]??1)*(u.miniBoss?ROOM_CAMPAIGN.config.miniBoss.hp:1)*spawnScale*openingBossScale;
+   return (rules.bossHpScale??1)*(rules.bossHpExtra?.[u.type]??1)*(u.miniBoss?ROOM_CAMPAIGN.config.miniBoss.hp:1)*spawnScale*openingBossScale*(u.roomBossHpScale??1);
   }
   const spawnedAt=u.spawnedAt??this.time,fixed=u.fixedGuard||u.roomGarrison||u.roadCaptain;
   let openingScale=1;
@@ -1421,6 +1421,7 @@ class FrontGame{
    target.healingReductionUntil=Math.max(target.healingReductionUntil||0,this.time+BUTTERFLY.duration);
    this.effects.push({kind:'healingWeaken',x:target.x,y:target.y,t:.9,max:.9,team:0});
   }
+  if(dealt>0&&target.boss)this.dropRoomBossHalfHeart(target,previousHp);
   if(target.type==='ninjaAssassin'&&this.ninjaBossWounded(target,dealt))return;
   if(target.type==='assassin'){
    this.assassinWounded(target,dealt);

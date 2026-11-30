@@ -10,7 +10,7 @@ const rotation={
  traits:{stagBeetle:[1.05,.95],bayonetCaptain:[.95,1.05],bladeGuard:[1,1],rhinoBeetle:[1.15,.95],
   ninjaAssassin:[1.425,1.1],kraken:[3.85,1],bikeRaider:[.9,1.1],hornet:[1,1.05]},
  extra:{kraken:{type:'kraken',name:'크라켄'},ninjaAssassin:{type:'ninjaAssassin',name:'닌자 어쌔신 피규어'}},
- finalAt:720,finalHp:300000,overloadAt:540,starSlot:2
+ finalAt:720,finalHp:375000,overloadAt:540,starSlot:2
 };
 function drawRotation(random,force=FORCE_NEW_BOSSES_FOR_TEST,forcedSlots=FORCED_BOSS_SLOTS){
  const draw=(pool)=>pool.splice(Math.floor(random()*pool.length),1)[0];
@@ -21,6 +21,8 @@ function drawRotation(random,force=FORCE_NEW_BOSSES_FOR_TEST,forcedSlots=FORCED_
 }
 const armoredWaveMix={ant:4,bombBug:.45,acidBeetle:.55,bayonet:1.5,stagBeetle:2,sniper:1.5,honeybee:1,bladeGuard:2,rifle:2,butterfly:.6};
 const config={rotation,version:116,duration:1200,enemyLuckyInterval:5,recoverySeconds:16,
+ bossFight:{batchScale:.30,minimumBatch:2,intervalScale:1.8,cap:8,finalCap:6,ninjaCap:5,
+  troops:{ant:4,bladeGuard:1},earlyHp:1.20,lateHp:1.30,finalHp:1.25,clearRadius:230},
  combat:{healthVersion:145,hpScale:1.2,openingHp:{until:300,restoreAt:480,scale:.75},openingDamage:{types:['ant','bladeGuard'],scale:.7,restoreFrom:180,restoreAt:300},bossHpScale:1.485,bossHpExtra:{rhinoBeetle:1.3,hornet:1.3,crimsonAce:1.3},damageScale:1.25,meleeDamageScale:1.1,bossDamageScale:1.3,bossArmorPenetration:{hornet:.3,crimsonAce:.4},bikeDamageScale:1.05,
   spawnScaling:[{at:720,hp:1.4,damage:1.3},{at:480,hp:1.25,damage:1.2}]},
  rewards:{supplyGold:10,miniBossGold:15,bossGold:40},
@@ -31,7 +33,7 @@ const config={rotation,version:116,duration:1200,enemyLuckyInterval:5,recoverySe
  finalBoss:{x:1500,offset:580,positionVersion:168,introSeconds:2.5},
  attrition:{from:600,lateAt:900,soloTwoStarWaveDamage:1.2,lateWaveDamage:.85,mortarDamage:.6,lateMortarDamage:.45},
  lateWaves:{from:900,closedCount:.8,closedInterval:1.15,openExtra:2,openInterval:.8},
- bossRush:{from:960,extraBosses:{crimsonAce:{type:'crimsonAce',name:'진홍 전차 에이스',pattern:'rearBarrage'}},pairs:[{at:960,types:['stagBeetle','bayonetCaptain']},{at:1020,types:['bladeGuard','rhinoBeetle']},{at:1080,types:['bikeRaider','hornet']},{at:1140,types:['crimsonAce','stagBeetle']}],troops:{boss:{openCount:3,closedCount:2,openInterval:3.6,closedInterval:4.2,cap:28},between:{openCount:5,closedCount:4,openInterval:3,closedInterval:3.6,cap:36}}},
+ bossRush:{from:960,extraBosses:{crimsonAce:{type:'crimsonAce',name:'진홍 전차 에이스',pattern:'rearBarrage'}},pairs:[{at:960,types:['stagBeetle','bayonetCaptain']},{at:1020,types:['bladeGuard','rhinoBeetle']},{at:1080,types:['bikeRaider','hornet']},{at:1140,types:['crimsonAce','stagBeetle']}],troops:{between:{openCount:5,closedCount:4,openInterval:3,closedInterval:3.6,cap:36}}},
  assault:{overloadAt:720,duration:180,openingBossHpScale:.8,rewardMultiplier:1.6,cap:64,batch:12,interval:2.6,
   waveRewards:{from:480,fullAt:540,gold:.45,xp:.65},
   vanguard:{from:480,fullAt:600,hp:3,speed:1.45,types:['ant','soldierAnt','bayonet','bladeGuard','beetle','bruteBeetle','stagBeetle','rhinoBeetle']},
@@ -222,7 +224,7 @@ const methods={
   state.recoveryUntil=0;
   state.waveSpawnDebt=0;
   state.waveEntryRetryAt=0;
-  state.nextSpawnAt=this.time+.35;
+  if(this.roomBossWaveCap()===null)state.nextSpawnAt=this.time+.35;
   portal.hp=0;
   portal.diedAt=this.time;
   this.navigationCache.clear();
@@ -273,7 +275,7 @@ const methods={
   const progress=this.evolutionPace().progress;if(progress<=0)return u;
   const ratio=u.hp/Math.max(1,u.maxHp);u.evolutionWaveHp=1+config.evolutionPacing.eliteHp*progress;u.maxHp=this.stats(u).hp;u.hp=u.maxHp*ratio;return u;
  },
- roomBeat(){const s=this.roomCampaign,p=this.roomPhase();if(this.time<(s?.recoveryUntil||0))return{name:'보스 격파 후 회복',density:.3};if(this.units.some(u=>u.boss&&!u.miniBoss&&!u.roadCaptain&&u.hp>0))return{name:'보스 전투',density:this.time>=config.midgame.from?config.midgame.bossDensity:.5};if(this.time<120)return{name:'초반 적응',density:1};if(this.time>=450&&this.time<510)return{name:'포병 특수 위기',density:.55};if(this.evolutionPace().relief)return{name:'전력 전환 · 돌파',density:config.evolutionPacing.reliefDensity,waveInterval:config.evolutionPacing.reliefInterval};const r=config.rhythm,cycle=(this.time-(p.rhythmAt??p.at))%r.cycle,postBoss=s?.recoveryUntil>0&&this.time<s.recoveryUntil+30;if(this.time>=r.lateAt)return !postBoss&&cycle>=r.recoveryAt&&cycle<r.recoveryEnd?{name:'전진·재정비',density:this.time>=config.midgame.from?config.midgame.quietDensity:r.quietDensity}:cycle>=r.crisisAt&&cycle<r.recoveryAt?{name:'특수 혼합 공세',density:1.3}:{name:'일반 전투',density:1};return !postBoss&&cycle>=90&&cycle<110?{name:'재정비',density:.45}:cycle>=65&&cycle<90?{name:'특수 혼합 공세',density:1.3}:{name:'일반 전투',density:1};},
+ roomBeat(ordinary=false){const s=this.roomCampaign,p=this.roomPhase();if(!ordinary&&this.time<(s?.recoveryUntil||0))return{name:'보스 격파 후 회복',density:.3};if(!ordinary&&this.roomBossWaveCap()!==null)return{name:'보스 전투',density:this.time>=config.midgame.from?config.midgame.bossDensity:.5};if(this.time<120)return{name:'초반 적응',density:1};if(this.time>=450&&this.time<510)return{name:'포병 특수 위기',density:.55};if(this.evolutionPace().relief)return{name:'전력 전환 · 돌파',density:config.evolutionPacing.reliefDensity,waveInterval:config.evolutionPacing.reliefInterval};const r=config.rhythm,cycle=(this.time-(p.rhythmAt??p.at))%r.cycle,postBoss=s?.recoveryUntil>0&&this.time<s.recoveryUntil+30;if(this.time>=r.lateAt)return !postBoss&&cycle>=r.recoveryAt&&cycle<r.recoveryEnd?{name:'전진·재정비',density:this.time>=config.midgame.from?config.midgame.quietDensity:r.quietDensity}:cycle>=r.crisisAt&&cycle<r.recoveryAt?{name:'특수 혼합 공세',density:1.3}:{name:'일반 전투',density:1};return !postBoss&&cycle>=90&&cycle<110?{name:'재정비',density:.45}:cycle>=65&&cycle<90?{name:'특수 혼합 공세',density:1.3}:{name:'일반 전투',density:1};},
  roomPressure(){const p=this.roomPhase(),plan=this.roomWavePlan(),tier=Math.floor(this.time/60);return{tier,late:true,hp:1+.12*tier,damage:1.25*(1+.10*tier),defense:3*tier,combatCap:this.roomWaveCap(),soldierCap:this.roomWaveCap(),swarmCap:this.roomWaveCap(),postCap:0,baseCap:0,postBatch:0,baseBatch:0,postInterval:30,baseInterval:30,swarmBatch:plan.count,swarmInterval:plan.interval,assaultBatch:0,assaultInterval:30};},
  upgradeRoomCampaign(){
   if(!this.isRoomCampaign())return false;this.upgradeRoomMidBosses();if(this.roomCampaign&&!this.roomCampaign.endgame153){this.roomCampaign.endgame153=true;for(const u of this.units)if(u.finalBoss){u.finalBoss=false;}this.finalBattle={spawned:false,killed:false};this.roomCampaign.bossCursor=Math.min(this.roomCampaign.bossCursor,config.bosses.length-1);}let updated=this.setupRoomFences();if(this.upgradeRoomEncounters())updated=true;if(this.setupRoomFortifications())updated=true;if(this.setupRoomAssaultDefenses())updated=true;if(this.roomCampaign?.version===config.version){this.upgradeRoomFinalBossPosition();if(this.refreshRoomEnemyHealth())updated=true;if(this.upgradeRoomBombSpawns())updated=true;return updated;}
@@ -450,12 +452,37 @@ const methods={
   for(const u of this.units){if(u.team===0)continue;const ratio=u.hp>0?clamp(u.hp/Math.max(1,u.maxHp),0,1):0;u.maxHp=this.stats(u).hp;u.hp=u.maxHp*ratio;}
   this.roomHealthVersion=config.combat.healthVersion;return true;
  },
- roomEnemyCount(type=null,opening=false){return this.units.filter(u=>u.hp>0&&(u.type!=='assassin'||type==='assassin'&&!u.assassinClone)&&u.team!==0&&!u.boss&&!u.fixedGuard&&!u.roomGarrison&&u.type!=='artillery'&&(!opening||!u.roadCaptain)&&(!type||u.type===type)).length;},
- roomWaveCap(){if(this.roomFever()||this.roomCampaign?.endless)return config.assault.cap;const boss=this.units.some(u=>u.boss&&!u.miniBoss&&!u.roadCaptain&&u.hp>0),base=this.time>=config.bossRush.from?config.bossRush.troops[boss?'boss':'between'].cap:this.roomPhase().cap;return base+(boss?0:this.evolutionPace().capExtra);},
+ isFormalRoomBoss(u){return u.team!==0&&u.boss&&!u.miniBoss&&!u.roadCaptain&&!u.assassinClone;},
+ isRoomBossAdd(u){
+  return u.hp>0&&u.team!==0&&!u.boss&&!u.miniBoss&&!u.roadCaptain&&!u.ninjaOwner&&
+   !u.fixedGuard&&!u.roomGarrison&&!u.rareSupplyGuard&&u.type!=='artillery';
+ },
+ roomBossWaveCap(){
+  if(!this.isRoomCampaign())return null;
+  const r=config.bossFight;
+  let cap=null;
+  for(const u of this.units)if(u.hp>0&&this.isFormalRoomBoss(u)){
+   const limit=u.type==='ninjaAssassin'?r.ninjaCap:u.finalBoss?r.finalCap:r.cap;
+   cap=cap===null?limit:Math.min(cap,limit);
+  }
+  return cap;
+ },
+ roomEnemyCount(type=null,opening=false){
+  if(!type&&this.roomBossWaveCap()!==null)return this.units.filter(u=>this.isRoomBossAdd(u)).length;
+  return this.units.filter(u=>u.hp>0&&!u.ninjaOwner&&(u.type!=='assassin'||type==='assassin'&&!u.assassinClone)&&u.team!==0&&!u.boss&&!u.fixedGuard&&!u.roomGarrison&&u.type!=='artillery'&&(!opening||!u.roadCaptain)&&(!type||u.type===type)).length;
+ },
+ roomWaveCap(){
+  const bossCap=this.roomBossWaveCap();
+  if(bossCap!==null)return bossCap;
+  if(this.roomFever()||this.roomCampaign?.endless)return config.assault.cap;
+  const base=this.time>=config.bossRush.from?config.bossRush.troops.between.cap:this.roomPhase().cap;
+  return base+this.evolutionPace().capExtra;
+ },
  roomEnemyTypeCap(type){type=this.enemyRosterType(type);const row=config.openingCaps.find(r=>this.time<r.until);return Math.min(config.caps[type]??Infinity,row?.[type]??Infinity);},
  roomBombCap(){const r=config.insects.bombSpawn;return this.time<r.earlyUntil?r.earlyCap:r.cap;},
  roomEnemyReady(type){
   type=this.enemyRosterType(type);
+  if(!Object.hasOwn(config.bossFight.troops,type)&&this.roomBossWaveCap()!==null)return false;
   if(this.captainStackExcludesEnemy(type))return false;
   if(type==='pirateCannon')return this.pirateReinforcementReady();
   if(type==='bubbleOctopus')return this.octopusReinforcementReady();
@@ -469,13 +496,20 @@ const methods={
  },
  roomCanSpawn(type){type=this.enemyRosterType(type);return this.roomEnemyReady(type)&&this.roomEnemyCount()<this.roomWaveCap()&&this.roomEnemyCount(type)<this.roomEnemyTypeCap(type);},
  roomWavePlan(){
+  const bossFocus=this.roomBossWaveCap()!==null,plan=this.roomRegularWavePlan(bossFocus);
+  if(!bossFocus)return plan;
+  const r=config.bossFight;
+  return {...plan,bossFocus,count:Math.max(r.minimumBatch,Math.round(plan.count*r.batchScale)),
+   interval:plan.interval*r.intervalScale,surge:false,forced:[]};
+ },
+ roomRegularWavePlan(bossFocus){
   if(this.roomFever()||this.roomCampaign?.endless)return {count:config.assault.batch,interval:config.assault.interval,surge:false,forced:[]};
-  const p=this.roomPhase(),beat=this.roomBeat(),s=this.roomCampaign,r=config.surges;
+  const p=this.roomPhase(),beat=this.roomBeat(bossFocus),s=this.roomCampaign,r=config.surges;
   const batch=p.alternateBatch&&s?.phaseAt===p.at&&(s.alternatingWaves||0)%2?p.alternateBatch:p.batch;
   const opening=this.time<config.openingBalanceUntil,phaseStart=p.rhythmAt??p.at;
   const surge=!opening&&r.enabled&&this.time>=r.from&&beat.density>1;
   const portal=this.roomPortalAlive(),late=this.time>=config.lateWaves.from;
-  const boss=this.units.some(u=>u.boss&&!u.miniBoss&&!u.roadCaptain&&u.hp>0),recovering=this.time<(s?.recoveryUntil||0);
+  const recovering=!bossFocus&&this.time<(s?.recoveryUntil||0);
   const plan={
    surge,count:opening?batch:Math.min(6,batch+(beat.density>1&&this.time>=config.rhythm.lateAt?1:0)),
    interval:beat.waveInterval??p.interval/(opening&&beat.density>=1?1:beat.density)*(surge?r.intervalScale:1),
@@ -492,11 +526,11 @@ const methods={
    plan.surge=true;plan.forced=['machinegun','sniper','butterfly','bikeRaider'];
   }
   if(this.time>=config.bossRush.from&&!recovering){
-   const row=config.bossRush.troops[boss?'boss':'between'];
+   const row=config.bossRush.troops.between;
    plan.count=portal?row.openCount:row.closedCount;plan.interval=portal?row.openInterval:row.closedInterval;
    plan.surge=false;plan.forced=[];
   }
-  if(!boss&&!opening&&beat.waveInterval===undefined){
+  if(!opening&&beat.waveInterval===undefined){
    const e=config.encirclement;
    if(this.time>=e.from){
     const q=clamp((this.time-e.pressureFrom)/Math.max(1,e.pressureUntil-e.pressureFrom),0,1);
@@ -607,6 +641,14 @@ const methods={
    if(p.at===30||p.at===60||p.at===270)s.nextSpawnAt=Math.min(s.nextSpawnAt,this.time+plan.interval);
    if(!sustained)this.notify('toast',p.name+' · '+beat.name);
   }
+  if(plan.bossFocus){
+   if(this.time<s.nextSpawnAt)return 0;
+   s.nextSpawnAt=this.time+plan.interval;
+   const result=encounters.troops.deploy(this,{mix:config.bossFight.troops},plan,plan.count);
+   s.spawned+=result.count;
+   if(p.alternateBatch&&result.count)s.alternatingWaves=(s.alternatingWaves||0)+1;
+   return result.count;
+  }
   if(plan.surge&&s.surgeWindow!==plan.window){s.surgeWindow=plan.window;this.notify('toast','집중 공세 · 혼합 병력 접근');}
   if(!this.isRoomAssault())this.updateRoomScheduledTanks();
   if(this.time<(s.waveEntryRetryAt||0))return;
@@ -674,7 +716,7 @@ const methods={
   if(!this.bossState.warned&&this.time>=r.at-8){this.bossState.warned=true;this.notify('toast','보스 연전 · '+entries.map(b=>b.name).join(' + ')+' 접근');}
   if(this.time<r.at)return true;
   const points=entries.map((_,i)=>this.northernSpawn(this.serial+i*7+1,55));if(points.some(p=>!p))return true;
-  const pair='room-rush-'+s.rushCursor;for(const [i,b]of entries.entries()){const p=points[i],u=this.addUnit(2,b.type,p.x,p.y,true);Object.assign(u,{boss:true,bossName:b.name,bossPattern:b.pattern,bossRushPair:pair,assault:true,finalBoss:false,bossNumber:++this.bossState.spawned});u.hp=u.maxHp=this.stats(u).hp;u.homeX=u.x;u.homeY=u.y;}
+  const pair='room-rush-'+s.rushCursor;for(const [i,b]of entries.entries()){const p=points[i],u=this.addUnit(2,b.type,p.x,p.y,true);Object.assign(u,{boss:true,bossName:b.name,bossPattern:b.pattern,bossRushPair:pair,assault:true,finalBoss:false,bossNumber:++this.bossState.spawned,roomBossHpScale:this.roomFormalBossHealthScale(r.at)});u.hp=u.maxHp=this.stats(u).hp;u.homeX=u.x;u.homeY=u.y;this.beginRoomBossFight(u);}
   s.rushCursor++;s.recoveryUntil=0;this.bossState.warned=false;this.bossState.nextAt=this.roomNextBossAt();this.notify('toast','보스 2기 출현 · '+entries.map(b=>b.name).join(' + '));return true;
  },
  upgradeRoomMidBosses(){
@@ -708,7 +750,38 @@ const methods={
  },
 
  roomRotationBossHp(type,slot,preview){
-  return Math.round(slot.hp*rotation.traits[type][0]*(preview?config.miniBoss.hp:1));
+  return Math.round(slot.hp*rotation.traits[type][0]*(preview?config.miniBoss.hp:this.roomFormalBossHealthScale(slot.at)));
+ },
+ roomFormalBossHealthScale(at){
+  return at<rotation.slots[2].at?config.bossFight.earlyHp:config.bossFight.lateHp;
+ },
+ beginRoomBossFight(boss){
+  const s=this.roomCampaign,range=config.bossFight.clearRadius;
+  s.waveSpawnDebt=0;
+  s.waveEntryRetryAt=0;
+  s.nextSpawnAt=this.time+this.roomWavePlan().interval;
+  const centers=[boss,...this.stackCaptains()];
+  for(const u of this.units){
+   if(!this.isRoomBossAdd(u))continue;
+   const origin=centers.reduce((nearby,point)=>d(u,point)<d(u,nearby)?point:nearby);
+   const distance=d(u,origin);
+   if(distance>=range)continue;
+   const angle=distance?Math.atan2(u.y-origin.y,u.x-origin.x):u.face;
+   if(u.sniperAim?.locked)u.sniperAim=null;
+   this.pushWithFoam(u,angle,36+36*(1-distance/range),.26,4);
+  }
+ },
+ dropRoomBossHalfHeart(boss,previousHp){
+  if(!this.isRoomCampaign()||!this.isFormalRoomBoss(boss)||boss.bossHalfHeartDropped)return;
+  const spareLives=boss.type==='ninjaAssassin'?Math.max(0,(boss.ninjaLives||1)-1):0;
+  const half=boss.maxHp*(boss.type==='ninjaAssassin'?2:.5),reserve=boss.maxHp*spareLives;
+  if(previousHp+reserve<=half||boss.hp+reserve>half)return;
+  boss.bossHalfHeartDropped=true;
+  const captain=this.nearestStackCaptain(boss);
+  const angle=captain?Math.atan2(captain.y-boss.y,captain.x-boss.x):Math.PI/2;
+  const radius=this.collisionRadius(boss)+44;
+  const point=this.resolvePosition({x:boss.x+Math.cos(angle)*radius,y:boss.y+Math.sin(angle)*radius},16);
+  this.pickups.push({...point,active:true,combatDrop:'heal',bossHalfHeart:true});
  },
  spawnRoomAssaultBoss(type,group,slotIndex=null,preview=false){
   const entry=config.bosses.find(b=>b.type===type)||rotation.extra[type]||config.bossRush.extraBosses[type];
@@ -726,6 +799,10 @@ const methods={
    if(preview)Object.assign(unit,{miniBoss:true,midBossVersion:1,miniBossMinute:(slot.at-60)/60,bossName:'미드 보스 · '+entry.name});
    if(type==='ninjaAssassin')unit.ninjaLives=4;
   }
+  if(!preview&&slotIndex===null){
+   if(final&&!this.roomCampaign.rotation)unit.slotHp=Math.round(this.stats(unit).hp*config.bossFight.finalHp);
+   if(!final)unit.roomBossHpScale=this.roomFormalBossHealthScale(this.time);
+  }
   unit.hp=unit.maxHp=this.stats(unit).hp;
   unit.homeX=unit.x;
   unit.homeY=unit.y;
@@ -734,6 +811,7 @@ const methods={
    this.upgradeRoomFinalBossPosition(point);
   }
   if(type==='ninjaAssassin')this.initNinjaBoss(unit);
+  if(!preview)this.beginRoomBossFight(unit);
   return unit.bossName;
  },
  updateRotationBosses(){
@@ -776,8 +854,11 @@ const methods={
   if((this.units.some(u=>u.boss&&!u.miniBoss&&!u.roadCaptain&&u.hp>0)||this.time<(s.bossReadyAt||0)))return;
   if(!this.bossState.warned&&this.time>=b.at-8){this.bossState.warned=true;this.notify('toast',b.name+' 접근 · 처치 시 추가 강화');}
   if(this.time<b.at)return;const p=b.type==='swordEmpress'?{x:config.finalBoss.x,y:this.bases[1].y+config.finalBoss.offset}:this.northernSpawn(this.serial+1,55);if(!p)return;
-  const u=this.addUnit(2,b.type,p.x,p.y,true);Object.assign(u,{boss:true,bossName:b.name,bossPattern:b.pattern,bossScheduleIndex:s.bossCursor,assault:true,finalBoss:s.bossCursor===config.bosses.length-1,bossNumber:++this.bossState.spawned});u.hp=u.maxHp=this.stats(u).hp;u.homeX=u.x;u.homeY=u.y;
-  if(u.finalBoss){this.finalBattle.spawned=true;this.upgradeRoomFinalBossPosition();}s.bossCursor++;this.bossState.warned=false;this.bossState.nextAt=this.roomNextBossAt();this.notify('toast',u.bossName+' 출현 · 처치 시 추가 강화');
+  const u=this.addUnit(2,b.type,p.x,p.y,true);Object.assign(u,{boss:true,bossName:b.name,bossPattern:b.pattern,bossScheduleIndex:s.bossCursor,assault:true,finalBoss:s.bossCursor===config.bosses.length-1,bossNumber:++this.bossState.spawned});
+  if(u.finalBoss)u.slotHp=Math.round(this.stats(u).hp*config.bossFight.finalHp);
+  else u.roomBossHpScale=this.roomFormalBossHealthScale(b.at);
+  u.hp=u.maxHp=this.stats(u).hp;u.homeX=u.x;u.homeY=u.y;
+  if(u.finalBoss){this.finalBattle.spawned=true;this.upgradeRoomFinalBossPosition();}this.beginRoomBossFight(u);s.bossCursor++;this.bossState.warned=false;this.bossState.nextAt=this.roomNextBossAt();this.notify('toast',u.bossName+' 출현 · 처치 시 추가 강화');
  },
  roomBossKilled(u){if(!this.isRoomCampaign()||!u.boss||u.miniBoss||u.roadCaptain)return;if(u.bossRushPair&&this.units.some(v=>v!==u&&v.hp>0&&v.bossRushPair===u.bossRushPair))return;const s=this.roomCampaign;s.recoveryUntil=this.time+config.recoverySeconds;s.bossReadyAt=s.recoveryUntil;this.bossState.nextAt=Math.max(this.roomNextBossAt(),s.bossReadyAt);},
  updateRoomMission(dt){this.upgradeRoomCampaign();this.bases[1].name='최전방 포탈';if(this.isRoomAssault()){

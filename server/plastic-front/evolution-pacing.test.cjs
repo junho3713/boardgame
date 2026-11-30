@@ -27,15 +27,15 @@ test('power transition runs at 6.8 seconds before the existing spawn-rate and ca
  g.roomCampaign.recoveryUntil=670;near(g.roomWavePlan().interval,3.9/.3*2);
  g.roomCampaign.recoveryUntil=0;
  const boss=g.addUnit(2,'rhinoBeetle',1500,6000);boss.boss=true;
- near(g.roomWavePlan().interval,3.9/.5);
+ near(g.roomWavePlan().interval,6.8*1.8);
  const coop=new CoopGame();coop.start();coop.time=610;
  g.time=610;boss.hp=0;
  near(coop.roomWavePlan().interval,6.8);a.equal(coop.roomWavePlan().count,Math.floor(g.roomWavePlan().count*1.8));
 });
-test('quiet windows and active bosses retain their recovery and reinforcement rhythm',()=>{
+test('quiet windows and formal-boss waves keep distinct reinforcement limits',()=>{
  const g=scene();g.time=990;const old=baseline(()=>g.roomWavePlan()),now=g.roomWavePlan();a.equal(g.roomBeat().density,.8);near(now.interval,old.interval);
  g.time=1140;const boss=g.addUnit(1,'crimsonAce',1500,6000,true);Object.assign(boss,{boss:true,bossPattern:'rearBarrage'});
- const plain=baseline(()=>({plan:g.roomWavePlan(),cap:g.roomWaveCap(),damage:g.stats(boss).damage}));a.deepEqual(g.roomWavePlan(),plain.plan);a.equal(g.roomWaveCap(),plain.cap);near(g.stats(boss).damage,plain.damage);near(config.patterns.rearBarrage.bossDamageMultiplier,.85);
+ const unpacedDamage=baseline(()=>g.stats(boss).damage);a.equal(g.roomWavePlan().bossFocus,true);a.equal(g.roomWaveCap(),8);near(g.stats(boss).damage,unpacedDamage);near(config.patterns.rearBarrage.bossDamageMultiplier,.85);
 });
 test('new elite waves gain bounded HP without extra damage or changing existing wounded units',()=>{
  const g=scene();g.time=780;g.northernSpawn=()=>({x:1500,y:6200});

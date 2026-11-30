@@ -198,7 +198,7 @@ function ensure(g,b){
  if(!b||b.type!=='swordEmpress')return null;
  g.trialConfig??=JSON.parse(JSON.stringify(CONFIG));
  if(g.mode!=='bosslab'){
-  const hp=campaignBossHp(g);
+  const hp=b.slotHp??campaignBossHp(g);
   if(g.trialConfig.hp!==hp||b.maxHp!==hp||g.trialConfig.healthVersion!==CONFIG.healthVersion){
    const ratio=b.hp>0?clamp(b.hp/Math.max(1,b.maxHp),0,1):0;
    g.trialConfig.hp=hp;g.trialConfig.healthVersion=CONFIG.healthVersion;
@@ -214,7 +214,7 @@ function rebind(g){const b=g.units.find(u=>u.type==='swordEmpress'&&u.hp>0);if(b
 function install(){
  const p=Game.prototype,native=Object.fromEntries(['stats','addUnit','updateBossPattern','damage','impact','separateCrowd','reset'].map(k=>[k,p[k]]));
  for(const k of ['checkSwordPhase','setSwordModes','startSwordPattern','updateSwordBoss','swordHazards','swordPointSafe','safeSwordPoint','updateSwordDodge'])p[k]=Trial.prototype[k];
- p.stats=function(u){if(u.type==='swordEmpress')return{...Types.swordEmpress,hp:this.trialConfig?.hp||campaignBossHp(this),defense:this.trialConfig?.defense??CONFIG.defense,critChance:0,critDamage:1.5,heal:0,splash:0};return native.stats.call(this,u);};
+ p.stats=function(u){if(u.type==='swordEmpress')return{...Types.swordEmpress,hp:u.slotHp??this.trialConfig?.hp??campaignBossHp(this),defense:this.trialConfig?.defense??CONFIG.defense,critChance:0,critDamage:1.5,heal:0,splash:0};return native.stats.call(this,u);};
  p.addUnit=function(...args){const u=native.addUnit.apply(this,args);if(this.mode!=='bosslab'&&u?.type==='swordEmpress')ensure(this,u);return u;};
  p.reset=function(...args){this.trialBoss=null;this.trialConfig=null;this.trialStats=null;this.trialPattern=null;return native.reset.apply(this,args);};
  p.updateBossPattern=function(u,dt){if(this.mode!=='bosslab'){if(u.type==='swordEmpress'){ensure(this,u);this.updateSwordBoss(u,dt);return true;}if(this.trialBoss?.hp>0&&this.updateSwordDodge(u,dt))return true;}return native.updateBossPattern.call(this,u,dt);};

@@ -46,8 +46,14 @@ class CampaignSystem extends BattleSystem{
   else if(game.mode==='pve')game.updateMission(dt);
   if(game.phase!=='playing')return false;
 
-  game.updateSwarm();
-  game.updateBosses();
+  if(game.isRoomCampaign()){
+   game.updateBosses();
+   if(game.bossIntro?.remaining>0)return false;
+   game.updateSwarm();
+  }else{
+   game.updateSwarm();
+   game.updateBosses();
+  }
   if(game.bossIntro?.remaining>0)return false;
   game.spawnAssassinGroup?.();
   game.updateArtillery();

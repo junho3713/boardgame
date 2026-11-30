@@ -199,7 +199,7 @@ test('the three opening bosses have 20 percent less health, including on an olde
  for(const at of [180,330,480])tickBoss(game,at);
  const opening=game.units.filter(u=>u.boss&&!u.roadCaptain);
  assert.equal(opening.length,3);
- for(const boss of opening)assert.equal(boss.maxHp,reference.stats(boss).hp*.8);
+ for(const boss of opening)assert.ok(Math.abs(boss.maxHp-reference.stats(boss).hp*.8)<1e-8);
  game.startRoomAssault();tickBoss(game,510);
  const rhino=game.units.find(u=>u.boss&&u.type==='rhinoBeetle');
  assert.equal(rhino.maxHp,reference.stats(rhino).hp);
@@ -227,7 +227,7 @@ test('portal destruction starts one rush and its bosses spawn on time even with 
  assert.equal(game.experienceDrops.reduce((sum,p)=>sum+p.amount,0),360);
  assert.equal(game.pickups.filter(p=>p.combatDrop==='gold').reduce((sum,p)=>sum+p.amount,0),200);
  assert.equal(game.roomAssaultRemaining(),180);
- assert.equal(game.roomWaveCap(),64);
+ assert.equal(game.roomWaveCap(),8);
  tickBoss(game,529);
  assert.equal(bosses(game).length,3);
  for(const time of [530,575,630,679.99])tickBoss(game,time);

@@ -98,6 +98,7 @@ test('real ninja dashes follow the locked warning and hit harder against the sol
 test('the normal campaign tick spawns the encounter; a blue co-op captain owns its payout and stack damage',()=>{
  const g=arena(true,true),green=g.commander(0),blue=g.withOwner(1,()=>g.commander(0));
  const blueTroop=g.withOwner(1,()=>g.addUnit(0,'tank',blue.x,blue.y));
+ g.roomCampaign.bossCursor=1; // The four-minute formal boss has already been cleared.
  g.time=269.98;g.update(.05);
  const body=ninjas(g).find(u=>!u.assassinClone);assert(body);
  const greenHp=green.hp,blueHp=blue.hp,hp=blueTroop.hp,expected=12*2*g.defenseFactor(blueTroop,body);

@@ -1348,7 +1348,7 @@ function draw(dt){
   }
  }
  for(const p of game.pickups){
-  if(!p.active||p.destinyStar||p.combatDrop&&p.owner!==experienceOwner)continue;
+  if(!p.active||p.destinyStar||p.combatDrop&&!p.bossHalfHeart&&p.owner!==experienceOwner)continue;
   const pulse=(Math.sin(game.time*2.2+p.x)+1)/2,bob=Math.sin(game.time*2+p.x)*2;
   ctx.save();ctx.translate(p.x,p.y);
   if(p.combatDrop){drawCombatDrop(p,pulse,bob);ctx.restore();continue;}

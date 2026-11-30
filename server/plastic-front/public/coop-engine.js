@@ -57,8 +57,8 @@ class CoopGame extends Game{
    const nearby=this.units.filter(u=>u.team===0&&u.type==='leader'&&u.hp>0&&Math.hypot(p.x-u.x,p.y-u.y)<60)
     .sort((a,b)=>Math.hypot(p.x-a.x,p.y-a.y)-Math.hypot(p.x-b.x,p.y-b.y));
    for(const leader of nearby){
-    if(p.combatDrop&&p.owner!==leader.coopOwner)continue;
-    if(this.withOwner(leader.coopOwner,()=>this.collectFieldSupply(p))||!p.destinyStar)break;
+    if(p.combatDrop&&!p.bossHalfHeart&&p.owner!==leader.coopOwner)continue;
+    if(this.withOwner(leader.coopOwner,()=>this.collectFieldSupply(p))||!(p.destinyStar||p.bossHalfHeart))break;
    }
   }
  }
@@ -84,11 +84,11 @@ class CoopGame extends Game{
  mageShieldUsed(u){if(!this.coop)return super.mageShieldUsed(u);for(const owner of [0,1])this.withOwner(owner,()=>this.scoped(()=>{if(this.owned().some(a=>Math.hypot(a.x-u.x,a.y-u.y)<900))super.mageShieldUsed(u);}));}
  roomWaveCap(){return Math.ceil(super.roomWaveCap()*(this.coop?this.coopSpawnScale:1));}
  roomCanSpawn(type){if(!this.coop)return super.roomCanSpawn(type);return this.roomEnemyReady(type)&&this.roomEnemyCount()<this.roomWaveCap()&&this.roomEnemyCount(type)<Math.ceil(this.roomEnemyTypeCap(type)*this.coopSpawnScale);}
- roomWavePlan(){const plan=super.roomWavePlan();if(this.coop){const exact=plan.count*this.coopSpawnScale+(this.coopSpawnRemainder||0);plan.count=Math.floor(exact+1e-8);}return plan;}
+ roomWavePlan(){const plan=super.roomWavePlan();if(this.coop&&!plan.bossFocus){const exact=plan.count*this.coopSpawnScale+(this.coopSpawnRemainder||0);plan.count=Math.floor(exact+1e-8);}return plan;}
  updateRoomWaves(){
-  const base=super.roomWavePlan().count,spawned=super.updateRoomWaves();
-  if(this.coop&&spawned>0){
-   const exact=base*this.coopSpawnScale+(this.coopSpawnRemainder||0);
+  const plan=super.roomWavePlan(),spawned=super.updateRoomWaves();
+  if(this.coop&&spawned>0&&!plan.bossFocus){
+   const exact=plan.count*this.coopSpawnScale+(this.coopSpawnRemainder||0);
    this.coopSpawnRemainder=Math.max(0,exact-Math.floor(exact+1e-8));
   }
   return spawned;

@@ -31,7 +31,7 @@ function install({FrontGame:Game,TYPES}){
   this.pickups.push({x:enemy.x,y:enemy.y,active:true,combatDrop:kind,owner:this.coop?this.coopOwner:0});
  };
  p.canCollectCombatDrop=function(pickup,leader){
-  if(!pickup?.active||leader.hp<=0||this.coop&&pickup.owner!==this.coopOwner)return false;
+  if(!pickup?.active||leader.hp<=0||this.coop&&!pickup.bossHalfHeart&&pickup.owner!==this.coopOwner)return false;
   if(pickup.combatDrop==='gold')return true;
   if(pickup.combatDrop==='heal')return (this.captainStackHpMode?this.captainStack(leader):this.supplySquad()).some(u=>u.hp<u.maxHp);
   return pickup.combatDrop==='magnet'&&this.experienceDrops.some(drop=>drop.owner===pickup.owner&&!drop.pulling);
