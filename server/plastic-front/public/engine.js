@@ -32,7 +32,7 @@ const STAR_COMBAT=[
 const CAPTAIN_STACK={troopHealth:.6,medicHealing:.6,droneShield:.7,breakProtection:.15,heavyCarry:.7};
 const CAPTAIN_STACK_SNIPER={track:.3,dodge:1};
 const COMMANDER_REVIVAL={delay:5,protection:3};
-const BASIC_COMBAT={projectile:.2,pattern:.1,hitProtection:.25,sacrificeHealth:.55,sacrificeProtection:1.5,followSpeed:1.45};
+const BASIC_COMBAT={projectile:.2,pattern:.1,hitProtection:.25,sacrificeHealth:.55,sacrificeProtection:1.5,followSpeed:1.45,followSettleSeconds:.08,followArrival:1};
 const TACTICAL_ROLL={duration:.22,distance:130,cooldown:4,rally:1.2,followSpeed:1.8};
 root.FrontTacticalRollRules=TACTICAL_ROLL;
 const PATTERN_ENEMIES=new Set(['assassin','ninjaAssassin','kraken','bombBug','bikeRaider','pirateCannon','lucky','artillery']);
@@ -2027,6 +2027,14 @@ class FrontGame{
   // Roots, slows, walls and crowd collision still apply inside move().
   return u.tankCatchup?Math.max(speed,this.stats(c).speed*1.2):speed;
  }
+ moveToFormation(u,goal,dt,speed,arrival=12){
+  const gap=dist(u,goal),smooth=this.usesBasicCombatRules()&&this.isSquadTroop(u);
+  if(gap<=(smooth?BASIC_COMBAT.followArrival:arrival))return;
+  const catchup=this.squadFollowSpeed(u,u.regroup?.goal||goal,speed);
+  // Ease into a nearby slot so a moving formation does not repeatedly stop and sprint.
+  const pace=smooth?Math.min(catchup,gap/BASIC_COMBAT.followSettleSeconds):catchup;
+  this.navigate(u,goal.x,goal.y,dt,pace);
+ }
  separateCrowd(live){
   const valid=(u,p)=>(this.isFlying(u)?p.x>=45&&p.x<=this.bounds().width-45&&p.y>=70&&p.y<=this.bounds().height-70:this.freePosition(p.x,p.y,this.collisionRadius(u)))&&(u.team!==0||p.y>=this.frontline());
   for(let pass=0;pass<2;pass++)for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
@@ -2646,7 +2654,11 @@ class FrontGame{
    if(TYPES[u.type]?.stab&&(u.bayonetAttack||this.time<(u.bayonetRecoverUntil||0)))continue;
    if(u.type==='leader'&&u.team===0&&this.advanceTacticalRoll(u,dt))continue;
    if(u.team===0&&u.aiEvade&&u.aiEvade.until>this.time){const goal=u.aiEvade;if(dist(u,goal)>3)this.move(u,goal.x-u.x,goal.y-u.y,dt,s.speed);}
-   else if(u.team===0&&this.moveOrder){const goal=this.squadMovePoint(u,this.medicTreatmentPoint(u,this.formationPoint(u,this.squadMoveAnchor(u)),s));if(dist(u,goal)>8)this.navigate(u,goal.x,goal.y,dt,u.type==='leader'?this.commanderMoveSpeed(goal.x-u.x,goal.y-u.y):this.squadFollowSpeed(u,u.regroup?.goal||goal,s.speed));}
+   else if(u.team===0&&this.moveOrder){
+    const goal=this.squadMovePoint(u,this.medicTreatmentPoint(u,this.formationPoint(u,this.squadMoveAnchor(u)),s));
+    if(u.type!=='leader')this.moveToFormation(u,goal,dt,s.speed,8);
+    else if(dist(u,goal)>8)this.navigate(u,goal.x,goal.y,dt,this.commanderMoveSpeed(goal.x-u.x,goal.y-u.y));
+   }
    else if(u.type==='leader'&&u.team===0){if(this.input.x||this.input.y)this.move(u,this.input.x*1000,this.input.y*1000,dt,this.commanderMoveSpeed(this.input.x,this.input.y));}
    else if(this.captainStackHpMode&&u.team!==0){
     const c=this.nearestStackCaptain(u);
@@ -2661,7 +2673,7 @@ class FrontGame{
    else if(u.patrol){const chase=this.pursuitTarget(u),c=this.pursuitPoint(u,chase);if(!target&&dist(u,c)>(chase.built?1:8))this.navigate(u,c.x,c.y,dt,s.speed);}
    else{
     const c=u.team?enemy:player,facing=u.team?Math.atan2(player.y-c.y,player.x-c.x):this.formationFacing,goal=this.squadMovePoint(u,this.medicTreatmentPoint(u,this.formationPoint(u,c,facing),s));
-    if(dist(u,goal)>12)this.navigate(u,goal.x,goal.y,dt,this.squadFollowSpeed(u,u.regroup?.goal||goal,s.speed*(dist(u,c)>280?1.3:1)));
+    this.moveToFormation(u,goal,dt,s.speed*(dist(u,c)>280?1.3:1));
    }
   }
   return combatCandidates;

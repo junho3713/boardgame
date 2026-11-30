@@ -2,7 +2,7 @@
 const {test}=require('node:test'),a=require('node:assert/strict');
 const {FrontGame}=require('./public/engine.js'),{CoopGame}=require('./public/coop-engine.js');
 const near=(x,y)=>a.ok(Math.abs(x-y)<1e-6,`${x} != ${y}`);
-function scene(coop=false){const g=coop?new CoopGame():new FrontGame({},undefined,{map:'livingroom-star'});g.start();g.obstacles=[];g.buildings=[];g.defenses=[];g.structures=[];g.units=g.units.filter(u=>u.type==='leader');const c=g.commander(0);c.x=1500;c.y=6000;for(const key of ['updateMission','updateSwarm','updateBosses','updateArtillery','gainXP','levelCheck','syncEnemyGrowth'])g[key]=()=>{};return g;}
+function scene(coop=false,map='livingroom-star'){const g=coop?new CoopGame():new FrontGame({},undefined,{map});g.start();g.obstacles=[];g.buildings=[];g.defenses=[];g.structures=[];g.units=g.units.filter(u=>u.type==='leader');const c=g.commander(0);c.x=1500;c.y=6000;for(const key of ['updateMission','updateSwarm','updateBosses','updateArtillery','gainXP','levelCheck','syncEnemyGrowth'])g[key]=()=>{};return g;}
 
 test('nearby or lagging infantry and armor never throttle commander input, including cooperative owners',()=>{
  for(const coop of [false,true]){const g=scene(coop);for(const owner of coop?[0,1]:[0]){const check=()=>{const c=g.commander(0);c.x=1500;c.y=6000;for(const appearance of ['sarge','shino','blaze','shion']){c.appearance=appearance;for(const type of ['tank','guntruck','rifle','machinegun']){const u=g.addUnit(0,type,c.x-150,c.y+200);for(const x of [-500,-90,0,90,100,500]){u.x=c.x+x;for(const [dx,dy]of [[1,0],[-1,0],[0,1],[1,1]])near(g.commanderMoveSpeed(dx,dy),g.stats(c).speed);}u.hp=0;}}};if(coop)g.withOwner(owner,check);else check();}}
@@ -10,6 +10,46 @@ test('nearby or lagging infantry and armor never throttle commander input, inclu
 
 test('keyboard movement and a direct move order cover the normal commander distance with a tank behind',()=>{
  for(const order of [false,true]){const g=scene(),c=g.commander(0);g.addUnit(0,'tank',c.x-200,c.y+200);if(order)g.moveOrder={x:c.x+600,y:c.y,facing:0};else g.input={x:1,y:0};const x=c.x,speed=g.stats(c).speed;for(let i=0;i<10;i++)g.update(.05);near(c.x-x,speed*.5);near(c.y,6000);}
+});
+
+test('normal assault troops follow continuous keyboard movement at the commander pace',()=>{
+ const dt=1/60;
+ for(const direction of [{x:1,y:0},{x:1,y:-1}]){
+  const g=scene(false,'livingroom-assault'),c=g.commander(0);
+  g.units=[c];g.formationFacing=Math.atan2(direction.y,direction.x);
+  const troops=['rifle','tank','medic'].map(type=>g.addUnit(0,type,c.x,c.y));
+  for(const troop of troops)Object.assign(troop,g.formationPoint(troop,c));
+  g.input=direction;
+  for(let i=0;i<120;i++){
+   const x=c.x,y=c.y,before=troops.map(troop=>({x:troop.x,y:troop.y}));
+   g.update(dt);
+   if(i<60)continue;
+   a.ok(Math.hypot(c.x-x,c.y-y)>2);
+   for(const [index,troop] of troops.entries()){
+    const start=before[index];
+    a.ok(Math.hypot(troop.x-start.x-(c.x-x),troop.y-start.y-(c.y-y))<.12,
+     `${troop.type} at tick ${i} should advance smoothly with the commander`);
+   }
+  }
+  g.input={x:0,y:0};
+  for(let i=0;i<60;i++)g.update(dt);
+  const before=troops.map(troop=>({x:troop.x,y:troop.y}));
+  g.update(dt);
+  for(const [index,troop] of troops.entries()){
+   near(troop.x,before[index].x);near(troop.y,before[index].y);
+  }
+ }
+});
+
+test('a lagging normal assault medic still catches up to a moving commander',()=>{
+ const g=scene(false,'livingroom-assault'),c=g.commander(0),dt=1/60;
+ g.units=[c];g.formationFacing=0;
+ const medic=g.addUnit(0,'medic',c.x,c.y),slot=g.formationPoint(medic,c);
+ medic.x=slot.x-90;medic.y=slot.y;
+ g.input={x:1,y:0};
+ for(let i=0;i<60;i++)g.update(dt);
+ const goal=g.formationPoint(medic,c);
+ a.ok(Math.hypot(medic.x-goal.x,medic.y-goal.y)<50,'medic closes the initial 90px gap');
 });
 
 test('commander control still honors actual slow, root and drum buff expiry without adding a hit movement penalty',()=>{
