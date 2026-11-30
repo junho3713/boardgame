@@ -61,7 +61,9 @@ test('contact waits for arming, ignores allied feet and flying units, then hits 
  const targets=g.combatCandidates.bind(g);g.combatCandidates=()=>[...targets(),enemy];
  enemy.y=m.toY;const flyHp=fly.hp;g.updateBlockMines();
  assert.equal(m.spent,true);assert.ok(Math.abs((hp-enemy.hp)-m.damage*g.defenseFactor(enemy,u))<1e-7);
- assert.equal(friend.hp,friendHp);assert.ok(fly.hp<flyHp);assert.equal(g.effects.filter(e=>e.kind==='blockMineBlast').length,1);
+ assert.equal(friend.hp,friendHp);assert.ok(fly.hp<flyHp);
+ const blasts=g.effects.filter(e=>e.kind==='explosion'||e.kind==='blockMineBlast');
+ assert.deepEqual(blasts,[{kind:'explosion',x:m.x,y:m.y,team:0,source:u,radius:m.radius,visualKind:'bombBug',chain:false,t:.7,max:.7}]);
  const after=enemy.hp;g.updateBlockMines();assert.equal(enemy.hp,after);
 });
 test('a fast unit crossing an armed tile between two frames also triggers it',()=>{
@@ -85,7 +87,9 @@ test('evolved chains travel in distinct timed steps and never jump to the other 
  const restored=unpack(field(true),JSON.parse(JSON.stringify(pack(g))));
  const third=restored.blockMines.find(m=>m.id===mines[2].id);
  assert.equal(third.source,restored.units.find(u=>u.id===third.source.id));restored.time=third.chainAt;restored.updateBlockMines();
- assert.equal(restored.effects.filter(e=>e.kind==='blockMineBlast'&&e.chain).length,2);
+ const chainedBlasts=restored.effects.filter(e=>e.kind==='explosion'&&e.chain);
+ assert.equal(chainedBlasts.length,2);
+ assert.ok(chainedBlasts.every(e=>e.visualKind==='bombBug'&&e.radius===mines[1].radius));
  assert.ok(restored.blockMines.every(m=>m.owner===1&&m.chainAt===null));
 });
 test('new mines last thirty seconds after landing and still trigger near the end of their lifespan',()=>{

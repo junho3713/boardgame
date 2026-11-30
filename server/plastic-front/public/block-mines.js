@@ -53,7 +53,8 @@ function install({FrontGame}){
    this.damage(t,b.damage*falloff,u);
   }
   if(b.critical&&b.target)cue(this,'critical',{x:b.target.x,y:b.target.y-25},{},.7);
-  cue(this,'blockMineBlast',m,{source:u,radius:b.splash,evolved:m.evolved,chain:m.chainAt!==null},.54);
+  // Share the bomb ant's fire and smoke at the mine's own blast radius.
+  cue(this,'explosion',m,{source:u,radius:b.splash,visualKind:'bombBug',chain:m.chainAt!==null},.7);
   this.notify('explosion',{x:m.x,y:m.y,team:0,kind:'rocket'});
  };
  function crossed(g,m,t,previous,since,now){
