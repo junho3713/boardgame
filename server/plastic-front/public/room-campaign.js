@@ -10,6 +10,7 @@ const rotation={
  traits:{stagBeetle:[1.05,.95],bayonetCaptain:[.95,1.05],bladeGuard:[1,1],rhinoBeetle:[1.15,.95],
   ninjaAssassin:[1.425,1.1],kraken:[3.85,1],bikeRaider:[.9,1.1],hornet:[1,1.05]},
  extra:{kraken:{type:'kraken',name:'크라켄'},ninjaAssassin:{type:'ninjaAssassin',name:'닌자 어쌔신 피규어'}},
+ soloBalance:{finalHp:500000,spawnScaling:[{at:600,hp:2.30,damage:1.95},{at:480,hp:1.75,damage:1.60}]},
  finalAt:720,finalHp:375000,overloadAt:540,starSlot:2
 };
 function drawRotation(random,force=FORCE_NEW_BOSSES_FOR_TEST,forcedSlots=FORCED_BOSS_SLOTS){
@@ -23,7 +24,7 @@ const armoredWaveMix={ant:4,bombBug:.45,acidBeetle:.55,bayonet:1.5,stagBeetle:2,
 const config={rotation,version:116,duration:1200,enemyLuckyInterval:5,recoverySeconds:16,
  bossFight:{batchScale:.30,minimumBatch:2,intervalScale:1.8,cap:8,finalCap:6,ninjaCap:5,
   troops:{ant:4,bladeGuard:1},earlyHp:1.20,lateHp:1.30,finalHp:1.25,clearRadius:230},
- combat:{healthVersion:145,hpScale:1.2,openingHp:{until:300,restoreAt:480,scale:.75},openingDamage:{types:['ant','bladeGuard'],scale:.7,restoreFrom:180,restoreAt:300},bossHpScale:1.485,bossHpExtra:{rhinoBeetle:1.3,hornet:1.3,crimsonAce:1.3},damageScale:1.25,meleeDamageScale:1.1,bossDamageScale:1.3,bossArmorPenetration:{hornet:.3,crimsonAce:.4},bikeDamageScale:1.05,
+ combat:{healthVersion:146,hpScale:1.2,openingHp:{until:300,restoreAt:480,scale:.75},openingDamage:{types:['ant','bladeGuard'],scale:.7,restoreFrom:180,restoreAt:300},bossHpScale:1.485,bossHpExtra:{rhinoBeetle:1.3,hornet:1.3,crimsonAce:1.3},damageScale:1.25,meleeDamageScale:1.1,bossDamageScale:1.3,bossArmorPenetration:{hornet:.3,crimsonAce:.4},bikeDamageScale:1.05,
   spawnScaling:[{at:720,hp:1.4,damage:1.3},{at:480,hp:1.25,damage:1.2}]},
  rewards:{supplyGold:10,miniBossGold:15,bossGold:40},
  weakReinforcements:{from:300,lateAt:600,mid:.15,late:.20,types:['ant','rifle']},
@@ -203,6 +204,8 @@ const methods={
  roomAssaultObjective(){
   if(this.roomCampaign?.rotation&&!this.roomCampaign.endless){
    const seconds=Math.max(0,Math.ceil(rotation.finalAt-this.time));
+   if(!seconds&&this.isSoloAssaultRotation()&&!this.finalBattle.spawned)
+    return '선행 정식 보스 격파 시 사검의 군주 등장';
    return seconds?'사검의 군주 강림까지 '+String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0'):'목표: 사검의 군주 처치';
   }
   if(this.roomCampaign?.endless)return '무한 모드 · 최후의 총공세 생존';
@@ -260,9 +263,18 @@ const methods={
   return true;
  },
  roomPhase(){return config.phases.filter(p=>p.at<=this.time).at(-1)||config.phases[0];},
+ soloAssaultSpawnScaling(at){
+  if(!this.isSoloAssaultRotation())return null;
+  return rotation.soloBalance.spawnScaling.find(phase=>at+1e-8>=phase.at)??null;
+ },
  roomSpawnScaling(u){
   if(!u||u.team===0||!this.isRoomCampaign())return baseEnemyScaling;
   const at=u.spawnedAt??0;
+  // The finale's attacks retain their existing modifiers; its HP is set separately.
+  if(!u.finalBoss&&u.type!=='swordEmpress'){
+   const solo=this.soloAssaultSpawnScaling(at);
+   if(solo)return solo;
+  }
   return config.combat.spawnScaling.find(phase=>at>=phase.at)??baseEnemyScaling;
  },
  evolutionPace(){
@@ -453,6 +465,7 @@ const methods={
   this.roomHealthVersion=config.combat.healthVersion;return true;
  },
  isFormalRoomBoss(u){return u.team!==0&&u.boss&&!u.miniBoss&&!u.roadCaptain&&!u.assassinClone;},
+ hasLivingFormalRoomBoss(){return this.units.some(u=>u.hp>0&&this.isFormalRoomBoss(u));},
  isRoomBossAdd(u){
   return u.hp>0&&u.team!==0&&!u.boss&&!u.miniBoss&&!u.roadCaptain&&!u.ninjaOwner&&
    !u.fixedGuard&&!u.roomGarrison&&!u.rareSupplyGuard&&u.type!=='artillery';
@@ -749,8 +762,9 @@ const methods={
   s.miniMinute=minute;this.notify('toast',u.bossName+' 접근 · '+(starPending?'처치 시 운명의 별':'체력·공격력 30%'));
  },
 
- roomRotationBossHp(type,slot,preview){
-  return Math.round(slot.hp*rotation.traits[type][0]*(preview?config.miniBoss.hp:this.roomFormalBossHealthScale(slot.at)));
+ roomRotationBossHp(type,slot,preview,spawnScale=1){
+  const baseScale=preview?config.miniBoss.hp:this.roomFormalBossHealthScale(slot.at);
+  return Math.round(slot.hp*rotation.traits[type][0]*baseScale*spawnScale);
  },
  roomFormalBossHealthScale(at){
   return at<rotation.slots[2].at?config.bossFight.earlyHp:config.bossFight.lateHp;
@@ -793,9 +807,11 @@ const methods={
   Object.assign(unit,{boss:true,bossName:entry.name,bossPattern:entry.pattern,assault:true,finalBoss:final,bossRushPair:group,bossNumber:preview?null:++this.bossState.spawned});
   if(slotIndex!==null){
    const slot=rotation.slots[slotIndex],trait=rotation.traits[type],scale=preview?config.miniBoss.damage:1;
+   const phase=this.soloAssaultSpawnScaling(unit.spawnedAt);
    // The seven-minute preview still uses the opening difficulty. Lock power when each boss enters.
-   const power=this.isSoloAssaultRotation()&&this.time>=rotation.slots[2].at?(slot.soloDamage??slot.damage):slot.damage;
-   Object.assign(unit,{rotationSlot:slotIndex,slotHp:this.roomRotationBossHp(type,slot,preview),slotDamage:power*trait[1]*scale});
+   const power=phase?(slot.soloDamage??slot.damage):slot.damage;
+   Object.assign(unit,{rotationSlot:slotIndex,slotHp:this.roomRotationBossHp(type,slot,preview,phase?.hp),
+    slotDamage:power*trait[1]*scale*(phase?.damage??1)});
    if(preview)Object.assign(unit,{miniBoss:true,midBossVersion:1,miniBossMinute:(slot.at-60)/60,bossName:'미드 보스 · '+entry.name});
    if(type==='ninjaAssassin')unit.ninjaLives=4;
   }
@@ -816,7 +832,9 @@ const methods={
  },
  updateRotationBosses(){
   const plan=this.roomCampaign.rotation,index=plan.cursor,slot=rotation.slots[index];
-  if(slot&&this.time+1e-8>=slot.at){
+  const sequential=this.isSoloAssaultRotation();
+  const canStartFormal=()=>!sequential||!this.hasLivingFormalRoomBoss();
+  if(slot&&this.time+1e-8>=slot.at&&canStartFormal()){
    // The preview leaves when its full-strength counterpart enters. This is not a kill.
    const preview=this.units.find(u=>u.miniBoss&&u.rotationSlot===index&&u.hp>0);
    if(preview)for(const u of this.units){
@@ -827,7 +845,7 @@ const methods={
    !this.units.some(u=>u.boss&&!u.roadCaptain&&u.hp>0)&&this.time>=(this.roomCampaign.recoveryUntil||0)){
    this.spawnRoomAssaultBoss(plan.order[index],undefined,index,true);plan.previews.push(index);
   }
-  if(plan.cursor===rotation.slots.length&&this.time+1e-8>=rotation.finalAt&&!this.finalBattle.spawned)
+  if(plan.cursor===rotation.slots.length&&this.time+1e-8>=rotation.finalAt&&!this.finalBattle.spawned&&canStartFormal())
    this.spawnRoomAssaultBoss('swordEmpress');
   this.bossState.nextAt=this.roomNextBossAt();
  },

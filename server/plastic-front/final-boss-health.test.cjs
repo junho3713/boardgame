@@ -9,6 +9,31 @@ test('new campaign finale has 140800 HP while damage and phase rules retain thei
 test('old finale saves upgrade HP once, preserve damage ratio and never revive a dead boss',()=>{
  for(const [version,hp]of [[165,64000],[164,32000],[0,16000]])for(const ratio of [.6,0]){const g=new FrontGame({},undefined,{map:'livingroom-star'});g.start();const b=g.addUnit(2,'swordEmpress',1500,1100,true);b.boss=b.finalBoss=true;g.trialConfig.hp=hp;g.trialConfig.healthVersion=version;b.hp=hp*ratio;b.maxHp=hp;sword.ensure(g,b);a.equal(b.maxHp,140800);a.equal(b.hp,140800*ratio);sword.ensure(g,b);a.equal(b.hp,140800*ratio);const copy=unpack(new FrontGame(),JSON.parse(JSON.stringify(pack(g)))),u=copy.units.find(u=>u.type==='swordEmpress');a.equal(u.hp,b.hp);a.equal(u.maxHp,b.maxHp);}
 });
+test('the normal breakthrough finale has a fixed 500000 HP and its older saves retain the health fraction',()=>{
+ const g=new FrontGame({},undefined,{map:'livingroom-assault',captainStackHpMode:false});
+ g.start();g.time=720;g.spawnRoomAssaultBoss('swordEmpress');
+ const boss=g.trialBoss;
+ a.equal(boss.maxHp,500000);a.equal(g.stats(boss).hp,500000);
+ a.equal(g.roomSpawnScaling(boss).damage,1.3);
+ g.trialConfig.hp=boss.maxHp=375000;
+ boss.hp=187500;
+ const restored=unpack(new FrontGame(),pack(g));
+ a.equal(restored.trialBoss.maxHp,500000);a.equal(restored.trialBoss.hp,250000);
+});
+test('a saved overlap still requires the previous formal boss before granting a final victory',()=>{
+ const g=new FrontGame({},undefined,{map:'livingroom-assault',captainStackHpMode:false});
+ g.start();g.phase='playing';g.time=600;g.spawnRoomAssaultBoss('kraken',null,3);
+ g.time=720;g.spawnRoomAssaultBoss('swordEmpress');
+ const restored=unpack(new FrontGame(),pack(g));
+ const final=restored.trialBoss,kraken=restored.units.find(u=>u.type==='kraken'&&u.boss);
+ const leader=restored.commander(0);
+ for(const blade of final.swords.blades)blade.mode='attack';
+ restored.damage(final,1e8,leader);
+ a.equal(restored.finalBattle.killed,true);
+ a.notEqual(restored.result,'win');
+ restored.damage(kraken,1e8,leader);
+ a.equal(restored.result,'win');
+});
 test('finale world and pinned health bars show current/max HP, clamp fills and preserve combat state',()=>{
  const window={},context=vm.createContext({window,Math,Promise,Image:class{}});for(const name of ['bubble-octopus-view.js','sword-boss-view.js'])vm.runInContext(fs.readFileSync(__dirname+'/public/'+name,'utf8'),context);const view=Object.create(window.FrontSwordBossView.prototype),calls=[],noop=()=>{},c={save:noop,restore:noop,fillRect:(...v)=>calls.push(['rect',...v]),strokeText:noop,fillText:(...v)=>calls.push(['text',...v])},b={x:600,y:800,hp:70400,maxHp:140800,finalBoss:true,swords:{phase:2}},g={trialBoss:b,visible:()=>true},before=JSON.stringify(b);
  view.health(c,g);a.equal(calls.filter(v=>v[0]==='rect')[2][3],110);a.ok(calls.some(v=>v[0]==='text'&&v[1]==='70,400 / 140,800'));calls.length=0;view.hud(c,g,390);const rect=calls.find(v=>v[0]==='rect');a.ok(rect[1]>=0&&rect[1]+rect[3]<=390);a.equal(JSON.stringify(b),before);b.hp=0;calls.length=0;view.health(c,g);view.hud(c,g,390);a.equal(calls.length,0);

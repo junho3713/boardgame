@@ -83,6 +83,32 @@ test('living room spawn scaling starts at 8 and 12 minutes for troops and both b
  assert.deepEqual(other.roomSpawnScaling(ant),{hp:1,damage:1});
 });
 
+test('normal solo breakthrough replaces generic spawn phases without stacking them or retuning the finale attacks',()=>{
+ const g=scene('livingroom-assault');
+ const spawnScaling=g.roomSpawnScaling;
+ const waves=[];
+ for(const [time,hp,damage] of [[479.999,1,1],[480,1.75,1.60],[599.999,1.75,1.60],[600,2.30,1.95],[720,2.30,1.95]]){
+  g.time=time;
+  const enemy=g.addUnit(2,'ant',1550,6400),stats=g.stats(enemy);
+  g.roomSpawnScaling=()=>({hp:1,damage:1});
+  const base=g.stats(enemy);
+  g.roomSpawnScaling=spawnScaling;
+  near(stats.hp,base.hp*hp);near(stats.damage,base.damage*damage);
+  near(enemy.maxHp,stats.hp);
+  waves.push(enemy);
+ }
+ near(g.roomSpawnScaling(waves[0]).hp,1);
+ near(g.roomSpawnScaling(waves[1]).hp,1.75);
+ near(g.roomSpawnScaling({type:'swordEmpress',team:2,spawnedAt:720,finalBoss:true}).damage,1.3);
+
+ const wounded=waves[3],tunedHp=wounded.maxHp;
+ wounded.maxHp=tunedHp*1.25/2.30;
+ wounded.hp=wounded.maxHp*.4;
+ g.roomHealthVersion=145;
+ const restored=unpack(scene('livingroom-assault'),pack(g)).units.find(u=>u.id===wounded.id);
+ near(restored.maxHp,tunedHp);near(restored.hp/restored.maxHp,.4);
+});
+
 test('a fresh cast can overlap while the first bait retains all thirty seconds under fire',()=>{
  const g=scene(),u=g.addSupportToy('toyDecoyMaker');u.toyNextAt=0;for(let i=0;i<5;i++){const t=g.addUnit(2,'rifle',1600+i*20,6000,true);t.cooldown=1e6;}assert.equal(g.useSupportToy(u),true);const bait=g.supportBait(),hp=bait.hp;near(bait.toyExpires-bait.toyArrivesAt,30);
  for(const at of [.35,3.35,12,20,30.349]){g.time=at;g.damage(bait,1e9,g.units.find(t=>t.team!==0));g.updateSupportToys(0);assert.equal(bait.hp,hp);assert.equal(g.supportBait(),bait);assert.equal(g.useSupportToy(u),false);assert.ok(g.supportBaits().length<=3);assert.ok(bait.toyLuredIds.length<=2);if(at===20)assert.equal(g.supportBaits().length,2);}

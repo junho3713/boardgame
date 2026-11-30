@@ -146,8 +146,52 @@ test('a dead commander cannot collect a star and co-op never combines squads',()
  assert.equal(g.threeStarCount('tank'),1);assert.equal(g.withOwner(1,()=>g.twoStarCount('tank')),1);
 });
 
-test('an early Destiny Star unlock survives a checkpoint and later promotes three twos',()=>{
- let g=game('livingroom-assault');g.phase='playing';g.time=420;
+test('normal solo assault grants one star from the third formal boss and none from the previews',()=>{
+ const g=game('livingroom-assault'),plan=g.roomCampaign.rotation;
+ g.phase='playing';plan.cursor=2;plan.order[2]='kraken';plan.order[3]='bikeRaider';
+ g.time=420;g.updateRoomBosses();
+ assert.equal(g.activeBoss().miniBoss,true);
+ defeat(g,g.activeBoss());assert.equal(destiny(g),undefined);
+ assert.equal(g.hasDestinyFusion(),false);
+ g.time=480;g.updateRoomBosses();
+ const formal=g.activeBoss();
+ assert.equal(formal.rotationSlot,2);assert.equal(!!formal.miniBoss,false);
+ defeat(g,formal);
+ assert.equal(destiny(g).destinySource,'rotation-third-slot');
+ assert.equal(destiny(g).active,true);
+ g.dropDestinyStar(formal);
+ g.time=540;g.updateRoomBosses();
+ assert.equal(g.activeBoss().miniBoss,true);
+ defeat(g,g.activeBoss());
+ assert.equal(g.pickups.filter(p=>p.destinyStar).length,1);
+});
+
+test('saved solo assault stars remain collected or collectible without duplicate formal drops',()=>{
+ for(const active of [true,false]){
+  const g=game('livingroom-assault'),plan=g.roomCampaign.rotation;
+  g.phase='playing';g.time=479;plan.cursor=2;plan.order[2]='kraken';
+  const c=g.commander(0);
+  g.pickups.push({x:c.x,y:c.y,active,destinyStar:true,destinySource:'rotation-third-slot'});
+  const restored=unpack(game(),pack(g));
+  restored.time=480;restored.updateRoomBosses();defeat(restored,restored.activeBoss());
+  assert.equal(restored.pickups.filter(p=>p.destinyStar).length,1);
+  assert.equal(destiny(restored).active,active);
+  assert.equal(restored.hasDestinyFusion(),!active);
+ }
+});
+
+test('captain stack assault can still earn the star from the seven-minute preview',()=>{
+ const g=new FrontGame({},undefined,{map:'livingroom-assault',captainStackHpMode:true});
+ g.start();g.phase='playing';g.time=420;
+ const plan=g.roomCampaign.rotation;
+ plan.cursor=2;plan.order[2]='kraken';g.updateRoomBosses();
+ assert.equal(g.activeBoss().miniBoss,true);
+ defeat(g,g.activeBoss());
+ assert.equal(destiny(g).active,true);
+});
+
+test('a Destiny Star unlock survives a checkpoint and later promotes three twos',()=>{
+ let g=game('livingroom-assault');g.phase='playing';g.time=480;
  g.roomCampaign.rotation.cursor=2;g.roomCampaign.rotation.order[2]='kraken';g.updateRoomBosses();
  g.damage(g.activeBoss(),1e9,g.commander(0));
  const p=destiny(g);Object.assign(g.commander(0),{x:p.x,y:p.y});

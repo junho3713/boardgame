@@ -56,8 +56,11 @@ p.dropDestinyStar=function(boss){
  let destinySource;
  if(this.isRoomAssault()){
   const plan=this.roomCampaign.rotation;
-  if(!plan||plan.starDropped||boss.rotationSlot!==root.FrontRoomCampaign.config.rotation.starSlot)return;
-  plan.starDropped=true;destinySource='rotation-third-slot';
+  const formalOnly=this.isSoloAssaultRotation();
+  if(!plan||plan.starDropped||boss.rotationSlot!==root.FrontRoomCampaign.config.rotation.starSlot||formalOnly&&boss.miniBoss)return;
+  plan.starDropped=true;
+  if(formalOnly&&this.pickups.some(p=>p.destinyStar))return;
+  destinySource='rotation-third-slot';
  }else if(this.isRoomCampaign()){
   const {destinyStarMini,destinyStarBoss,miniBoss,bosses}=root.FrontRoomCampaign.config;
   const source=boss.miniBoss?destinyStarMini:destinyStarBoss;

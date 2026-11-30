@@ -107,10 +107,10 @@ test('boss recovery penalty is limited to the captain in regular solo rotation a
  }
 });
 
-test('separate health bars receive full melee, 20 percent ranged and 10 percent pattern damage with normal armor',()=>{
+test('separate health bars receive full melee, 50 percent ranged and 40 percent pattern damage with normal armor',()=>{
  const game=scene(),captain=game.commander(0),unit=soldier(game,'tank');
- for(const [source,fraction] of [[ant,1],[{team:2,type:'rifle'},.2],[{team:2,type:'sniper'},.2],
-  [{team:2,type:'acidBeetle'},.2],[{team:2,type:'blizzardMage'},.2],[{team:2,type:'bombBug'},.1],[{team:2,type:'kraken',boss:true},.1]]){
+ for(const [source,fraction] of [[ant,1],[{team:2,type:'rifle'},.5],[{team:2,type:'sniper'},.5],
+  [{team:2,type:'acidBeetle'},.5],[{team:2,type:'blizzardMage'},.5],[{team:2,type:'bombBug'},.4],[{team:2,type:'kraken',boss:true},.4]]){
   unit.hp=unit.maxHp;
   game.damage(unit,60,source);
   near(unit.maxHp-unit.hp,60*game.defenseFactor(unit,source)*fraction);
@@ -159,7 +159,7 @@ test('normal-mode sniper damage resolves at the fixed mark at firing time',()=>{
   assert.equal(g.shots.length,0);
   if(move==='stay')near(c.maxHp-c.hp,raw*multiplier('sniper','leader')*g.defenseFactor(c,sniper));
   else assert.equal(c.hp,c.maxHp);
-  if(move==='troop at mark')near(tank.maxHp-tank.hp,raw*multiplier('sniper','tank')*g.defenseFactor(tank,sniper)*.2);
+  if(move==='troop at mark')near(tank.maxHp-tank.hp,raw*multiplier('sniper','tank')*g.defenseFactor(tank,sniper)*.5);
   else assert.equal(tank.hp,tank.maxHp);
   const tracer=g.effects.find(e=>e.kind==='tracer'&&e.lockedMark);
   if(move==='cover')assert.equal(tracer,undefined);
@@ -174,7 +174,7 @@ test('octopus foam can shove a troop without bursting early, and splashes each t
  const damage=60,shot={x:1220,y:6000,angle:0,source:octopus,team:2,damage,remaining:445,startedAt:g.time};
  g.foamShots=[shot];
  for(let i=0;i<30&&g.foamShots.length;i++){g.time+=.05;g.updateFoamShots(.05);}
- near(tank.maxHp-tank.hp,damage*g.defenseFactor(tank,octopus)*.2);
+ near(tank.maxHp-tank.hp,damage*g.defenseFactor(tank,octopus)*.5);
  near(c.maxHp-c.hp,damage*g.defenseFactor(c,octopus));
  assert.ok(tank.toyKnockback&&c.toyKnockback);
  assert.equal(g.effects.filter(e=>e.kind==='bubbleFoamImpact').length,1);
@@ -202,7 +202,7 @@ test('a troop processed first cannot lower the captain’s damage from the same 
   };
   force();
   near(c.maxHp-c.hp,full(c));
-  near(tank.maxHp-tank.hp,full(tank)*(kind==='mortar'?.2:.1));
+  near(tank.maxHp-tank.hp,full(tank)*(kind==='mortar'?.5:.4));
  }
 });
 
@@ -214,27 +214,55 @@ test('a thrown shuriken passes the front troop and reaches the captain, with har
   const star={source:ninja,x:1200,y:6000,angle:0,left:405,damage:60,launchAt:g.time};
   g.roomCampaign.assassinStars=[star];
   for(let i=0;i<30&&g.roomCampaign.assassinStars.length;i++){g.time+=.05;g.updateAssassinStars(.05);}
-  near(troop.maxHp-troop.hp,clone?0:60*g.defenseFactor(troop,ninja)*.1);
+  near(troop.maxHp-troop.hp,clone?0:60*g.defenseFactor(troop,ninja)*.4);
   near(c.maxHp-c.hp,clone?0:60*g.defenseFactor(c,ninja));
   assert.equal(star.grazedIds.filter(id=>id===troop.id).length,1);
   if(clone)assert.equal(c.basicHitUntil,undefined);
  }
 });
 
-test('a proxy is selected at random, refunds gear, and guards the recovered captain for 1.5 seconds',()=>{
+test('a proxy is selected at random, refunds gear, and guards the recovered captain for 0.8 seconds',()=>{
  const game=scene(),captain=game.commander(0),one=soldier(game),two=soldier(game,'tank');
  const enemy=game.addUnit(2,'ant',captain.x+35,captain.y,true),cash=game.cash[0];
  game.random=()=>.9;
  game.damage(captain,1e6,enemy);
- assert.equal(one.hp,one.maxHp);assert.equal(two.hp,0);near(captain.hp,captain.maxHp*.55);
+ assert.equal(one.hp,one.maxHp);assert.equal(two.hp,0);near(captain.hp,captain.maxHp*.35);
  assert.equal(game.cash[0]-cash,Math.floor(TYPES.tank.cost*.25));
  assert.equal(game.retreated,0);assert.equal(game.losses[0],1);
  assert.ok(enemy.toyKnockback);assert.ok(game.effects.some(e=>e.kind==='squadSacrifice'));
  const copy=unpack(scene(),JSON.parse(JSON.stringify(pack(game)))),leader=copy.commander(0);
- copy.time+=1.49;copy.damage(leader,1e6,ant);near(leader.hp,leader.maxHp*.55);
- copy.time+=.02;copy.damage(leader,1e6,ant);assert.equal(copy.losses[0],2);
- copy.time+=1.51;copy.damage(leader,1e6,ant);assert.equal(copy.result,'lose');
+ near(leader.reviveProtectionUntil-copy.time,.8);
+ copy.time=leader.reviveProtectionUntil-.001;copy.damage(leader,1e6,ant);near(leader.hp,leader.maxHp*.35);
+ copy.time=leader.reviveProtectionUntil;copy.damage(leader,1e6,ant);assert.equal(copy.losses[0],2);
+ copy.time=leader.reviveProtectionUntil;copy.damage(leader,1e6,ant);assert.equal(copy.result,'lose');
  assert.equal(leader.deadUntil,0);
+});
+
+test('a captain keeps sacrificing without a limit until the last troop is lost',()=>{
+ const game=scene(),captain=game.commander(0);
+ for(let i=0;i<5;i++)soldier(game);
+ for(let i=1;i<=5;i++){
+  game.damage(captain,1e6,ant);
+  near(captain.hp,captain.maxHp*.35);
+  assert.equal(game.losses[0],i);
+  assert.equal(game.phase,'playing');
+  game.time+=.81;
+ }
+ game.damage(captain,1e6,ant);
+ assert.equal(game.result,'lose');
+});
+
+test('other normal campaigns keep their original damage reductions and sacrifice recovery',()=>{
+ const game=new FrontGame({},undefined,{map:'livingroom-star'}),captain=game.commander(0);
+ const rifle=soldier(game),tank=soldier(game,'tank'),source={team:2,type:'kraken',boss:true};
+ game.phase='playing';
+ game.damage(rifle,40,source);
+ near(rifle.maxHp-rifle.hp,40*game.defenseFactor(rifle,source)*.1);
+ game.damage(tank,40,{team:2,type:'rifle'});
+ near(tank.maxHp-tank.hp,40*game.defenseFactor(tank,{team:2,type:'rifle'})*.2);
+ game.damage(captain,1e6,ant);
+ near(captain.hp,captain.maxHp*.55);
+ near(captain.reviveProtectionUntil-game.time,1.5);
 });
 
 test('both sacrifice and direct death demote ranked squads one step; golden troops are lost',()=>{
@@ -269,7 +297,7 @@ test('Kraken still launches a normal-mode troop in the air and knockback stops a
  const hp=unit.hp;
  game.roomCampaign.rotation.hazards=[{kind:'geyser',source:boss,points:[{x:unit.x,y:unit.y}],at:game.time}];
  game.updateRotationHazards(.05);
- assert.ok(unit.hp<hp&&unit.hp>hp*.8);
+ near(hp-unit.hp,boss.slotDamage*1.3*game.defenseFactor(unit,boss)*.4);
  near(unit.toyKnockback.until-game.time,1.2);
  assert.ok(unit.toyKnockback.popHeight>0);assert.equal(captain.toyKnockback,undefined);
  game.pushWithFoam(unit,0,130,.25);

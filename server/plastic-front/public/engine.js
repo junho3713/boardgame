@@ -32,7 +32,12 @@ const STAR_COMBAT=[
 const CAPTAIN_STACK={troopHealth:.6,medicHealing:.6,droneShield:.7,breakProtection:.15,heavyCarry:.7};
 const CAPTAIN_STACK_SNIPER={track:.3,dodge:1};
 const COMMANDER_REVIVAL={delay:5,protection:3};
-const BASIC_COMBAT={projectile:.2,pattern:.1,hitProtection:.25,sacrificeHealth:.55,sacrificeProtection:1.5,followSpeed:1.45,followSettleSeconds:.08,followArrival:1};
+const BASIC_TROOP_DAMAGE={
+ standard:{melee:1,projectile:.2,pattern:.1},
+ soloAssault:{melee:1,projectile:.5,pattern:.4}
+};
+const BASIC_SACRIFICE={standard:{health:.55,protection:1.5},soloAssault:{health:.35,protection:.8}};
+const BASIC_COMBAT={hitProtection:.25,followSpeed:1.45,followSettleSeconds:.08,followArrival:1};
 const TACTICAL_ROLL={duration:.22,distance:130,cooldown:4,rally:1.2,followSpeed:1.8};
 root.FrontTacticalRollRules=TACTICAL_ROLL;
 const PATTERN_ENEMIES=new Set(['assassin','ninjaAssassin','kraken','bombBug','bikeRaider','pirateCannon','lucky','artillery']);
@@ -900,7 +905,8 @@ class FrontGame{
  isSquadTroop(u){return u.team===0&&u.type!=='leader'&&(TROOP_TYPES.includes(u.type)||this.isSupplyTroop(u));}
  basicTroopDamageScale(target,kind){
   if(!this.usesBasicCombatRules()||!this.isSquadTroop(target))return 1;
-  return kind==='pattern'?BASIC_COMBAT.pattern:kind==='projectile'?BASIC_COMBAT.projectile:1;
+  const damage=this.isSoloAssaultRotation()?BASIC_TROOP_DAMAGE.soloAssault:BASIC_TROOP_DAMAGE.standard;
+  return damage[kind]??damage.melee;
  }
  enemyAttackKind(source){
   if(!source||source.team!==1&&source.team!==2)return null;
@@ -1373,9 +1379,10 @@ class FrontGame{
   troop.hp=0;troop.diedAt=this.time;troop.deadUntil=0;
   const height=troop.visualFlightHeight??TYPES[troop.type].flightHeight??0;
   this.effects.push({kind:'burst',x:troop.x,y:troop.y-height,team:0,t:.5,max:.5});
-  leader.hp=leader.maxHp*BASIC_COMBAT.sacrificeHealth;
+  const sacrifice=this.isSoloAssaultRotation()?BASIC_SACRIFICE.soloAssault:BASIC_SACRIFICE.standard;
+  leader.hp=leader.maxHp*sacrifice.health;
   leader.sacrificeAt=this.time;
-  leader.reviveProtectionUntil=this.time+BASIC_COMBAT.sacrificeProtection;
+  leader.reviveProtectionUntil=this.time+sacrifice.protection;
   const radius=105;
   for(const u of this.units)if(u.team!==0&&u.hp>0&&dist(u,leader)<radius){
    const angle=Math.atan2(u.y-leader.y,u.x-leader.x);
@@ -1474,10 +1481,19 @@ class FrontGame{
     this.earnDefeatXP(target,award.xp,boss);this.rollCombatDrop(target);this.cash[0]+=award.gold;
     if(boss)this.activateExperienceMagnet(target,this.coop?[0,1]:[0]);
    }
-   if(target.finalBoss){this.finalBattle.killed=true;if(this.isRoomCampaign()){this.finish('win','finalBoss');return;}}
+   if(target.finalBoss){
+    this.finalBattle.killed=true;
+    if(this.isRoomCampaign()){
+     if(!this.isSoloAssaultRotation()||!this.hasLivingFormalRoomBoss())this.finish('win','finalBoss');
+     return;
+    }
+   }
    if(target.miniBoss)this.notify('toast',target.bossName+' 격파');
    if(target.boss&&!target.miniBoss||this.isRoomCampaign()&&target.roadCaptain){this.roomBossKilled(target);if(!target.roadCaptain){this.bossState.killed++;this.bossState.nextAt=Math.max(this.bossState.nextAt,this.time+this.waveRules().boss.minAfterKill);}this.bossState.rewards++;this.notify('toast',`${target.bossName} 격파 · 추가 강화 보상 확보`);}
    if(target.boss)this.dropDestinyStar?.(target);
+   if(this.finalBattle.killed&&this.isSoloAssaultRotation()&&this.isFormalRoomBoss(target)&&!this.hasLivingFormalRoomBoss()){
+    this.finish('win','finalBoss');return;
+   }
    if(target.type==='artillery')this.checkCrisisClear();
    if(target.type==='leader'&&target.team===0){target.revivePoint={x:target.x,y:target.y};this.lastCommanderLoss=null;}
    if(basicLeader&&!this.coop){this.finish('lose','commander');return;}

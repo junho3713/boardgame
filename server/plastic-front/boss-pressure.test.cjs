@@ -57,7 +57,7 @@ test('rotation sword hits use the higher of the doubled slot and a captain HP fl
   g.updateBossPattern(boss,.01);a.equal(captain.hp,initialHp);a.equal(captain.droneShield.hp,15);
   g.time=impactAt;g.updateBossPattern(boss,.01);
   near(initialHp-captain.hp,damage-15);
-  near(inside.maxHp-inside.hp,base*.1*g.defenseFactor(inside,boss));a.equal(outside.hp,outside.maxHp);
+  near(inside.maxHp-inside.hp,base*.4*g.defenseFactor(inside,boss));a.equal(outside.hp,outside.maxHp);
   const after=captain.hp;g.time+=.3;g.updateBossPattern(boss,.01);near(captain.hp,after);
  }
 });
