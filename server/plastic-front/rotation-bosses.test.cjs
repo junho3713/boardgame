@@ -312,7 +312,7 @@ function measurePatternHit(type,kind,{slot=3,preview=false,stack=false,coop=fals
 
 test('late solo bosses use the stronger pattern damage against the captain',()=>{
  for(const [type,kind,scale] of [
-  ['ninjaAssassin','windmill',1.25],['ninjaAssassin','star',.8],['ninjaAssassin','dash',2.35],
+  ['ninjaAssassin','windmill',1.65],['ninjaAssassin','star',1.05],['ninjaAssassin','dash',3],
   ['kraken','foam',.9],['kraken','geyser',2.8]
  ])for(const slot of [2,3]){
   const {loss,damage}=measurePatternHit(type,kind,{slot});
