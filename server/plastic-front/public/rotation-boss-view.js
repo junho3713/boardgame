@@ -270,32 +270,23 @@ function tide(c,g,h,terrain){
 const crimsonInk={edge:'#24141a',body:'#972039',red:'#e93832',light:'#ff9e72',glint:'#fff2d5',ring:'#c73837c4',wash:'#dc343015'};
 const cloneInk={edge:'#39303f',body:'#65566f',red:'#ad95b5',light:'#d8c3dd',glint:'#f0e2f2',ring:'#9d869f99',wash:'#8f759712'};
 const swordTrail=new Image();swordTrail.decoding='async';
-swordTrail.src='assets/effects/ninja-sword-trail-v1.webp';
-const bladeBow=.43;
-let curvedTrail,cloneTrail;
+swordTrail.src='assets/effects/ninja-cross-blades-v1.webp';
+// Both atlas cells share the crossing point and tip, including the taller hooked heel in row 0.
+const bladeWidth=512,bladeHeight=96,bladePivotY=34/96,bladeTipY=74/96;
+let cloneTrail;
 function bladeArt(clone){
  if(!swordTrail.naturalWidth)return null;
- if(!curvedTrail){
-  // Bend the painted trail along the sword arc once, retaining the artist's feathered alpha.
-  const w=swordTrail.naturalWidth,h=swordTrail.naturalHeight,bow=h*bladeBow;
-  curvedTrail=document.createElement('canvas');curvedTrail.width=w;curvedTrail.height=h+Math.ceil(bow);
-  const ctx=curvedTrail.getContext('2d');
-  for(let x=0;x<w;x+=2){
-   const slice=Math.min(2,w-x),u=(x+slice*.5)/w*2-1;
-   ctx.drawImage(swordTrail,x,0,slice,h,x,Math.round(bow*u*u),slice,h);
-  }
- }
- if(!clone)return curvedTrail;
+ if(!clone)return swordTrail;
  if(!cloneTrail){
-  cloneTrail=document.createElement('canvas');cloneTrail.width=curvedTrail.width;cloneTrail.height=curvedTrail.height;
+  cloneTrail=document.createElement('canvas');cloneTrail.width=swordTrail.naturalWidth;cloneTrail.height=swordTrail.naturalHeight;
   const ctx=cloneTrail.getContext('2d');
-  ctx.filter='grayscale(1)';ctx.drawImage(curvedTrail,0,0);ctx.filter='none';
+  ctx.filter='grayscale(1)';ctx.drawImage(swordTrail,0,0);ctx.filter='none';
   ctx.globalCompositeOperation='source-atop';ctx.fillStyle='rgba(191,168,216,.52)';ctx.fillRect(0,0,cloneTrail.width,cloneTrail.height);
  }
  return cloneTrail;
 }
-function drawBladeTrail(c,art,ink,width,height){
- if(art){c.drawImage(art,0,-height*.51,width,height*art.height/swordTrail.naturalHeight);return;}
+function drawBladeTrail(c,art,row,ink,width,height){
+ if(art){c.drawImage(art,0,row*bladeHeight,bladeWidth,bladeHeight,0,-height*bladePivotY,width,height);return;}
  // A fine, tapered cut also reads while the texture loads.
  c.fillStyle=ink.red;c.beginPath();c.moveTo(0,height*.5);
  c.quadraticCurveTo(width*.4,-height*.94,width,height*.55);
@@ -303,19 +294,20 @@ function drawBladeTrail(c,art,ink,width,height){
  c.strokeStyle=ink.glint;c.lineWidth=1.2;c.beginPath();c.moveTo(width*.16,0);
  c.quadraticCurveTo(width*.52,-height*.48,width*.94,height*.42);c.stroke();
 }
-function swordPass(c,art,ink,angle,reach,height,phase,hand){
+function swordPass(c,art,ink,angle,reach,phase,row){
  if(phase<0)return;
  const p=clamp(phase),sweep=1-(1-p)**2.4,swing=Math.sin(p*Math.PI);
  const width=reach*(.06+.94*sweep),tail=-reach*.5;
- const breadth=height*(.80+.20*swing),tipY=breadth*(bladeBow+.10);
- c.save();c.rotate(angle);c.translate(tail,0);c.scale(1,hand);
+ const breadth=reach*bladeHeight/bladeWidth*(.24+.76*sweep)*(1+.09*swing);
+ const tipY=breadth*(bladeTipY-bladePivotY);
+ c.save();c.rotate(angle);c.translate(tail,0);if(row===1)c.scale(1,-1);
  c.globalAlpha*=1-.19*smooth01((phase-1)/2);
  if(swing>.01){
   // The cutting edge leads. Its fainter wake fans out from the same moving tip.
   c.save();c.translate(width,tipY);c.rotate(-.14*swing);c.globalAlpha*=.37*swing;
-  c.translate(-width,-tipY);drawBladeTrail(c,art,ink,width,breadth);c.restore();
+  c.translate(-width,-tipY);drawBladeTrail(c,art,row,ink,width,breadth);c.restore();
  }
- drawBladeTrail(c,art,ink,width,breadth);
+ drawBladeTrail(c,art,row,ink,width,breadth);
  if(swing>.01){
   c.globalAlpha*=swing;c.fillStyle=ink.glint;c.beginPath();
   c.moveTo(width+3,tipY+1);c.quadraticCurveTo(width-4,tipY-4,width-14,tipY-5);
@@ -325,8 +317,8 @@ function swordPass(c,art,ink,angle,reach,height,phase,hand){
 }
 function swordCross(c,ink,clone,age,still){
  const art=bladeArt(clone),first=still?1:age/.16,second=still?1:(age-.17)/.15;
- swordPass(c,art,ink,.69,117,29,first,1);
- swordPass(c,art,ink,Math.PI-.80,106,25,second,-1);
+ swordPass(c,art,ink,.69,124,first,0);
+ swordPass(c,art,ink,Math.PI-.80,110,second,1);
  if(still)return;
  // A few departing steel sparks at contact, rather than a stationary star at the centre.
  const spark=(age-.205)/.14;
